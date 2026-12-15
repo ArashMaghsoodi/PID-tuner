@@ -4,7 +4,7 @@ An interactive, browser-based PID controller and analog op-amp circuit simulator
 
 PID-Tuner lets you configure a plant transfer function, tune P, I, PI, PD, or PID control, visualize the closed-loop step response, and inspect the corresponding TL074 analog circuit and component values in real time.
 
-**Live demo:** ~https://arashmaghsoodi.github.io/PID-tuner/~ (Coming soon)
+**Live demo:** Coming soon
 
 ## Features
 
@@ -23,23 +23,30 @@ PID-Tuner lets you configure a plant transfer function, tune P, I, PI, PD, or PI
 
 ## Getting Started
 
-The project is a standalone static web application. No build step or package installation is required.
+The project uses React, Vite, and Tailwind CSS.
 
-### Open directly
-
-Open `index.html` in a modern browser.
-
-### Serve locally
-
-From the repository root, run:
+### Install dependencies
 
 ```bash
-python -m http.server 8000
+npm install
 ```
 
-Then visit http://localhost:8000/.
+### Start the development server
 
-Any static server, such as VS Code Live Server, can also be used.
+```bash
+npm run dev
+```
+
+Open the local URL printed by Vite.
+
+### Test and build
+
+```bash
+npm test
+npm run build
+```
+
+The production bundle is written to `dist/`.
 
 ## Using the Simulator
 
@@ -93,14 +100,24 @@ P-only, I-only, and D-only traces can be toggled independently for tuning compar
 
 ```text
 PID-tuner/
-├── index.html  # Interface, circuit visualization, and simulation logic
+├── index.html
+├── src/
+│   ├── App.jsx
+│   ├── components/
+│   ├── hooks/
+│   ├── lib/
+│   └── styles.css
+├── tests/
+├── package.json
+├── tailwind.config.js
+├── vite.config.js
 ├── README.md
 └── LICENSE
 ```
 
 ## Browser Requirements
 
-Use a modern browser with JavaScript and Canvas support. The page uses Tailwind CSS and Google Fonts from CDNs, so an internet connection is required for those external styles and fonts.
+Use a modern browser with JavaScript and Canvas support. Google Fonts are loaded from Google Fonts when an internet connection is available.
 
 ## License
 
