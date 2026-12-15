@@ -4,7 +4,7 @@ An interactive, browser-based PID controller and analog op-amp circuit simulator
 
 PID-Tuner lets you configure a plant transfer function, tune P, I, PI, PD, or PID control, visualize the closed-loop step response, and inspect the corresponding TL074 analog circuit and component values in real time.
 
-**Live demo:** Coming soon
+**Live demo:** https://arashmaghsoodi.github.io/PID-tuner/ (available after the first deployment)
 
 ## Features
 
@@ -47,6 +47,10 @@ npm run build
 ```
 
 The production bundle is written to `dist/`.
+
+## GitHub Pages Deployment
+
+Pushes to `main` build and deploy the site through GitHub Actions. In **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
 
 ## Using the Simulator
 
