@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive PID Controller &amp; Analog Circuit Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              925: '#0a0f1c',
+              950: '#060912',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #060912;
+      color: #e2e8f0;
+    }
+    /* Blueprint grid background */
+    .blueprint-grid {
+      background-color: #080d1a;
+      background-image:
+        linear-gradient(to right, rgba(30, 41, 59, 0.45) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 41, 59, 0.45) 1px, transparent 1px),
+        linear-gradient(to right, rgba(30, 41, 59, 0.18) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 41, 59, 0.18) 1px, transparent 1px);
+      background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+    }
+    /* Interactive SVG stage hover & active effects */
+    .stage-group {
+      cursor: pointer;
+      transition: filter 0.2s ease, opacity 0.25s ease;
+    }
+    .stage-group:hover .stage-box {
+      stroke-width: 2.5;
+      filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.35));
+    }
+    .stage-group.selected .stage-box {
+      stroke: #38bdf8 !important;
+      stroke-width: 2.8 !important;
+      filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.55));
+    }
+    .stage-bypassed {
+      opacity: 0.28;
+    }
+    /* Directional Current Flow Animations */
+    @keyframes flowForward {
+      from { stroke-dashoffset: 24; }
+      to   { stroke-dashoffset: 0; }
+    }
+    @keyframes flowReverse {
+      from { stroke-dashoffset: 0; }
+      to   { stroke-dashoffset: 24; }
+    }
+    .flow-forward {
+      stroke-dasharray: 6 6;
+      animation: flowForward var(--flow-speed, 0.85s) linear infinite;
+    }
+    .flow-reverse {
+      stroke-dasharray: 6 6;
+      animation: flowReverse var(--flow-speed, 0.85s) linear infinite;
+    }
+    .flow-idle {
+      stroke-dasharray: 3 5;
+      opacity: 0.35;
+    }
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      margin-top: -6px;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0a0f1c;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Top Navigation / Header -->
+  <header class="border-b border-slate-800 bg-slate-950/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-[1640px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400 font-mono font-bold text-sm shadow-inner">
+          C(s)
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-sm sm:text-base font-semibold text-slate-100 tracking-tight">
+              Generalized PID Controller &amp; Analog Op-Amp Simulator
+            </h1>
+            <span id="header-badge" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              PID Mode · TL074 Real Values
+            </span>
+          </div>
+          <p id="header-subtitle" class="text-xs text-slate-400 font-mono mt-0.5">
+            G(s) = 1 / (1e-9 s³ + 3e-6 s² + 0.003 s + 1) &nbsp;|&nbsp; State-Space RK4 + Real-Time Current Flow
+          </p>
+        </div>
+      </div>
+
+      <!-- View Tabs & Quick Actions -->
+      <div class="flex items-center gap-2">
+        <div class="inline-flex rounded-lg bg-slate-900 p-1 border border-slate-800">
+          <button id="tab-schematic" onclick="switchTab('schematic')" class="px-3 py-1.5 rounded-md text-xs font-medium transition bg-sky-500/20 text-sky-300 border border-sky-500/30">
+            Schematic &amp; Scope
+          </button>
+          <button id="tab-bom" onclick="switchTab('bom')" class="px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+            Component BOM &amp; Pinout
+          </button>
+        </div>
+        <button onclick="autoTuneZN()" title="Auto-tune gains for current plant" class="px-3 py-1.5 rounded-lg text-xs font-mono bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition">
+          Auto-Tune
+        </button>
+        <button onclick="resetDefaults()" title="Reset to default 3rd-order plant & PID" class="px-3 py-1.5 rounded-lg text-xs font-mono bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-[1640px] w-full mx-auto p-3 sm:p-4 flex flex-col gap-4">
+
+    <!-- TOP CONTROL BAR: PLANT G(s) & CONTROLLER C(s) CONFIGURATION -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+      <!-- Plant G(s) Builder Card (6 cols) -->
+      <div class="lg:col-span-6 rounded-xl border border-slate-800 bg-slate-925 p-4 shadow-xl flex flex-col justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <h2 class="text-sm font-semibold text-slate-100">1. Plant Transfer Function G(s)</h2>
+          </div>
+          <!-- Plant Presets -->
+          <div class="flex items-center gap-1.5">
+            <label for="plant-preset" class="text-[11px] font-mono text-slate-400">Preset:</label>
+            <select id="plant-preset" onchange="applyPlantPreset()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-slate-200 focus:outline-none focus:border-sky-500">
+              <option value="lag3">3rd-Order Lag: 1 / (0.001s + 1)³</option>
+              <option value="lag1">1st-Order Thermal/RC: 1 / (0.01s + 1)</option>
+              <option value="second_under">2nd-Order Underdamped: 2500 / (s² + 30s + 2500)</option>
+              <option value="msd">Mass-Spring-Damper: 1 / (0.0005s² + 0.015s + 1)</option>
+              <option value="integrator_lag">Motor Velocity/Pos: 50 / (0.005s² + s)</option>
+              <option value="custom">Custom Polynomials</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Numerator & Denominator Polynomial Inputs -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+          <div class="sm:col-span-5">
+            <label class="block text-[11px] font-mono text-slate-400 mb-1">Numerator N(s) <span class="text-slate-500">(coeff or poly)</span></label>
+            <input id="input-num" type="text" value="1" placeholder="e.g. 1 or 2s + 5"
+                   class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-400 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-300 focus:outline-none" />
+          </div>
+          <div class="sm:col-span-5">
+            <label class="block text-[11px] font-mono text-slate-400 mb-1">Denominator D(s) <span class="text-slate-500">(high → low)</span></label>
+            <input id="input-den" type="text" value="1e-9, 3e-6, 0.003, 1" placeholder="e.g. 1e-9, 3e-6, 0.003, 1"
+                   class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-400 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-100 focus:outline-none" />
+          </div>
+          <div class="sm:col-span-2">
+            <button onclick="parseAndApplyPlant(true)" class="w-full py-1.5 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-mono font-semibold transition">
+              Apply G(s)
+            </button>
+          </div>
+        </div>
+
+        <!-- Error / Validation Banner & Formatted G(s) Display -->
+        <div id="plant-error" class="hidden text-xs font-mono text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-1.5"></div>
+        <div class="rounded-lg bg-slate-950/90 border border-slate-800/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-[11px] font-mono text-slate-400">Active G(s):</span>
+          <div id="formatted-gs" class="text-xs sm:text-sm font-mono text-emerald-300 font-semibold overflow-x-auto">
+            G(s) = 1 / (1.00e-9·s³ + 3.00e-6·s² + 0.003·s + 1)
+          </div>
+          <span id="plant-order-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+            Order: 3
+          </span>
+        </div>
+      </div>
+
+      <!-- Controller Type Selector & Live C(s) Display Card (6 cols) -->
+      <div class="lg:col-span-6 rounded-xl border border-slate-800 bg-slate-925 p-4 shadow-xl flex flex-col justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            <h2 class="text-sm font-semibold text-slate-100">2. Controller Topology &amp; C(s) Transfer Function</h2>
+          </div>
+          <!-- Controller Mode Pills -->
+          <div class="inline-flex flex-wrap rounded-lg bg-slate-900 p-1 border border-slate-800 gap-1" id="ctrl-type-group">
+            <button data-type="P" onclick="setControllerType('P')" class="ctrl-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition">P</button>
+            <button data-type="I" onclick="setControllerType('I')" class="ctrl-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition">I</button>
+            <button data-type="PI" onclick="setControllerType('PI')" class="ctrl-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition">PI</button>
+            <button data-type="PD" onclick="setControllerType('PD')" class="ctrl-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition">PD</button>
+            <button data-type="PID" onclick="setControllerType('PID')" class="ctrl-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition">PID</button>
+          </div>
+        </div>
+
+        <!-- Live C(s) Transfer Function Box -->
+        <div class="rounded-lg bg-slate-950 border border-sky-500/25 p-3 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
+            <span>Parallel Controller Transfer Function C(s):</span>
+            <span id="cs-branch-summary" class="text-sky-400">Active Branches: P + I + D</span>
+          </div>
+          <div id="formatted-cs" class="text-xs sm:text-sm font-mono font-bold text-sky-300 overflow-x-auto">
+            C(s) = 3.60 + 1350.0 / s + (0.0022·s) / (0.00022·s + 1)
+          </div>
+        </div>
+
+        <!-- Simulation Horizon & Step Amplitude Controls -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+            <span class="text-slate-400">Step V_ref:</span>
+            <input id="input-vref" type="number" step="0.5" min="0.5" max="10" value="2.0" onchange="onParamChange()"
+                   class="w-14 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right text-slate-100 focus:outline-none focus:border-sky-400" />
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+            <span class="text-slate-400">Window (ms):</span>
+            <input id="input-tmax" type="number" step="5" min="5" max="5000" value="25" onchange="onParamChange()"
+                   class="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right text-slate-100 focus:outline-none focus:border-sky-400" />
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+            <span class="text-slate-400">D-Filter N:</span>
+            <input id="input-nfilter" type="number" step="2" min="2" max="50" value="10" onchange="onParamChange()"
+                   class="w-14 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right text-slate-100 focus:outline-none focus:border-sky-400" />
+          </div>
+          <button onclick="autoScaleWindow()" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-300 hover:text-sky-300 transition text-center">
+            Auto Time Scale
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: SCHEMATIC & LIVE STEP RESPONSE OSCILLOSCOPE -->
+    <div id="view-schematic" class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+
+      <!-- Left / Center: Interactive Schematic Canvas with Directional Current Flow (8 cols) -->
+      <div class="xl:col-span-8 flex flex-col gap-3">
+        <div class="rounded-xl border border-slate-800 bg-slate-925 overflow-hidden shadow-2xl">
+
+          <!-- Comprehensive Current Flow & Branch Legend Bar -->
+          <div class="px-4 py-2.5 border-b border-slate-800 bg-slate-900/80 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono">
+              <span class="flex items-center gap-1.5 text-emerald-400" title="Main forward signal path">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Forward I/V
+              </span>
+              <span class="flex items-center gap-1.5 text-sky-400" title="Proportional branch current">
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span> P-Branch
+              </span>
+              <span class="flex items-center gap-1.5 text-amber-400" title="Integral branch current">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> I-Branch
+              </span>
+              <span class="flex items-center gap-1.5 text-violet-400" title="Derivative branch current">
+                <span class="w-2.5 h-2.5 rounded-full bg-violet-400 inline-block"></span> D-Branch
+              </span>
+              <span class="flex items-center gap-1.5 text-rose-400" title="Negative feedback return path">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"></span> Feedback
+              </span>
+            </div>
+
+            <!-- Current Direction Controls -->
+            <div class="flex items-center gap-3 text-xs">
+              <div class="flex items-center gap-1.5 font-mono text-[11px] text-slate-300 bg-slate-950 px-2 py-1 rounded border border-slate-800">
+                <span>Phase:</span>
+                <select id="current-phase-mode" onchange="updateCurrentAnimations()" class="bg-transparent text-sky-300 focus:outline-none cursor-pointer">
+                  <option value="transient">Transient Step (+e → +u)</option>
+                  <option value="overshoot">Overshoot Braking (-e → -u)</option>
+                  <option value="steady">Steady-State Hold (e ≈ 0)</option>
+                </select>
+              </div>
+              <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+                <input type="checkbox" id="toggle-flow" checked onchange="updateCurrentAnimations()" class="rounded border-slate-700 bg-slate-800 text-sky-500 focus:ring-0">
+                <span>Animate Current</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Responsive Scrollable SVG Schematic Wrapper -->
+          <div class="w-full overflow-x-auto blueprint-grid relative">
+            <svg id="schematic-svg" viewBox="0 0 1220 710" class="w-full min-w-[960px] h-auto select-none block" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <!-- Forward & Reverse Arrowhead Markers for each branch -->
+                <marker id="arrow-green" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+                </marker>
+                <marker id="arrow-cyan" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                </marker>
+                <marker id="arrow-amber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+                </marker>
+                <marker id="arrow-violet" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" />
+                </marker>
+                <marker id="arrow-rose" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb7185" />
+                </marker>
+              </defs>
+
+              <!-- Section Zone Backgrounds -->
+              <rect x="16" y="16" width="640" height="515" rx="12" fill="rgba(56, 189, 248, 0.03)" stroke="#1e293b" stroke-dasharray="5 5" />
+              <text x="30" y="38" fill="#64748b" font-family="JetBrains Mono" font-size="11" font-weight="600">ANALOG PID CONTROLLER (INDEPENDENT PARALLEL TOPOLOGY — TL074)</text>
+
+              <rect x="672" y="16" width="532" height="515" rx="12" fill="rgba(52, 211, 153, 0.03)" stroke="#1e293b" stroke-dasharray="5 5" />
+              <text id="svg-plant-zone-title" x="688" y="38" fill="#64748b" font-family="JetBrains Mono" font-size="11" font-weight="600">ANALOG PLANT REALIZATION G(s)</text>
+
+              <!-- ========================================================= -->
+              <!-- STAGE 0: REFERENCE INPUT V_ref                            -->
+              <!-- ========================================================= -->
+              <g id="stage-ref" class="stage-group" onclick="selectStage('ref')">
+                <rect class="stage-box" x="26" y="220" width="84" height="76" rx="8" fill="#0f172a" stroke="#34d399" stroke-width="1.6" />
+                <text x="68" y="240" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="11" font-weight="700">V_ref</text>
+                <polyline points="42,268 50,268 50,251 66,251 66,268 82,268 82,251 94,251" fill="none" stroke="#34d399" stroke-width="1.8" />
+                <text id="svg-vref-label" x="68" y="286" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5">Step 2.0V</text>
+              </g>
+
+              <!-- Wire from V_ref to U2:B -->
+              <path id="wire-ref" d="M 110 256 L 146 256" stroke="#34d399" stroke-width="2.2" class="current-wire flow-forward" marker-end="url(#arrow-green)" />
+              <text id="curr-lbl-ref" x="128" y="248" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="8.5">+I_ref</text>
+
+              <!-- ========================================================= -->
+              <!-- STAGE 1: U2:B ERROR INVERTING SUMMER                      -->
+              <!-- ========================================================= -->
+              <g id="stage-u2b" class="stage-group" onclick="selectStage('u2b')">
+                <rect class="stage-box" x="150" y="185" width="136" height="165" rx="8" fill="#0f172a" stroke="#334155" stroke-width="1.5" />
+                <text x="218" y="203" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="11" font-weight="700">U2:B (Error)</text>
+                <text x="218" y="216" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="9">TL074 Pins 5,6,7</text>
+
+                <!-- Feedback Resistor Rf = 10k -->
+                <line x1="174" y1="260" x2="174" y2="229" stroke="#94a3b8" stroke-width="1.5" />
+                <rect x="194" y="223" width="44" height="12" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.3" />
+                <line x1="174" y1="229" x2="194" y2="229" stroke="#94a3b8" stroke-width="1.5" />
+                <line x1="238" y1="229" x2="266" y2="229" stroke="#94a3b8" stroke-width="1.5" />
+                <line x1="266" y1="229" x2="266" y2="275" stroke="#94a3b8" stroke-width="1.5" />
+                <text x="216" y="244" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono" font-size="9">Rf=10k</text>
+
+                <!-- Input Resistors -->
+                <rect x="155" y="254" width="22" height="8" rx="1.5" fill="#1e293b" stroke="#34d399" stroke-width="1.2" />
+                <text x="166" y="250" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="8.5">10k</text>
+
+                <rect x="155" y="287" width="22" height="8" rx="1.5" fill="#1e293b" stroke="#fb7185" stroke-width="1.2" />
+                <text x="166" y="283" text-anchor="middle" fill="#fb7185" font-family="JetBrains Mono" font-size="8.5">10k</text>
+
+                <!-- Summing node -->
+                <circle cx="182" cy="260" r="2.5" fill="#e2e8f0" />
+                <line x1="177" y1="291" x2="182" y2="291" stroke="#fb7185" stroke-width="1.4" />
+                <line x1="182" y1="291" x2="182" y2="260" stroke="#e2e8f0" stroke-width="1.4" />
+                <line x1="182" y1="260" x2="198" y2="260" stroke="#e2e8f0" stroke-width="1.5" />
+
+                <!-- Op-Amp Triangle U2:B -->
+                <polygon points="198,250 198,300 250,275" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8" />
+                <text x="205" y="264" fill="#f87171" font-family="JetBrains Mono" font-size="11" font-weight="700">-</text>
+                <text x="205" y="293" fill="#34d399" font-family="JetBrains Mono" font-size="11" font-weight="700">+</text>
+                <text x="193" y="257" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">6</text>
+                <text x="193" y="293" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">5</text>
+                <text x="255" y="271" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">7</text>
+
+                <!-- Non-inverting GND resistor 10k -->
+                <line x1="198" y1="289" x2="190" y2="289" stroke="#94a3b8" stroke-width="1.3" />
+                <line x1="190" y1="289" x2="190" y2="305" stroke="#94a3b8" stroke-width="1.3" />
+                <rect x="186" y="305" width="8" height="18" rx="1.5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2" />
+                <line x1="190" y1="323" x2="190" y2="333" stroke="#94a3b8" stroke-width="1.3" />
+                <line x1="182" y1="333" x2="198" y2="333" stroke="#94a3b8" stroke-width="1.5" />
+                <text x="242" y="339" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="9">V_err = -(R - Y)</text>
+              </g>
+
+              <!-- Split Bus from U2:B Pin 7 to P (Top), I (Middle), D (Bottom) -->
+              <circle cx="304" cy="275" r="3.5" fill="#34d399" />
+              <line id="wire-err-trunk" x1="250" y1="275" x2="304" y2="275" stroke="#34d399" stroke-width="2.2" class="current-wire flow-forward" />
+
+              <!-- Branch Feed Wires -->
+              <polyline id="wire-in-p" points="304,275 304,115 330,115" fill="none" stroke="#38bdf8" stroke-width="2" class="current-wire flow-forward" marker-end="url(#arrow-cyan)" />
+              <line id="wire-in-i" x1="304" y1="275" x2="330" y2="275" stroke="#fbbf24" stroke-width="2" class="current-wire flow-forward" marker-end="url(#arrow-amber)" />
+              <polyline id="wire-in-d" points="304,275 304,442 330,442" fill="none" stroke="#a78bfa" stroke-width="2" class="current-wire flow-forward" marker-end="url(#arrow-violet)" />
+
+              <!-- ========================================================= -->
+              <!-- STAGE 2A (TOP): U2:C PROPORTIONAL (P) CONTROLLER          -->
+              <!-- ========================================================= -->
+              <g id="stage-u2c" class="stage-group" onclick="selectStage('u2c')">
+                <rect class="stage-box" x="334" y="48" width="150" height="140" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6" />
+                <text x="409" y="65" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="11" font-weight="700">U2:C (P-Stage)</text>
+                <text x="409" y="77" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="9">TL074 Pins 8,9,10</text>
+
+                <!-- Feedback Resistor Rp -->
+                <line x1="370" y1="115" x2="370" y2="90" stroke="#38bdf8" stroke-width="1.5" />
+                <line x1="370" y1="90" x2="384" y2="90" stroke="#38bdf8" stroke-width="1.5" />
+                <rect x="384" y="84" width="48" height="12" rx="2" fill="#0c4a6e" stroke="#38bdf8" stroke-width="1.4" />
+                <line x1="432" y1="90" x2="458" y2="90" stroke="#38bdf8" stroke-width="1.5" />
+                <line x1="458" y1="90" x2="458" y2="128" stroke="#38bdf8" stroke-width="1.5" />
+                <text id="svg-rp-val" x="408" y="107" text-anchor="middle" fill="#7dd3fc" font-family="JetBrains Mono" font-size="9.5" font-weight="700">Rp=36.0k</text>
+
+                <!-- Input Resistor Rin = 10k -->
+                <rect x="341" y="111" width="24" height="8" rx="1.5" fill="#1e293b" stroke="#38bdf8" stroke-width="1.3" />
+                <text x="353" y="106" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">10k</text>
+                <line x1="365" y1="115" x2="386" y2="115" stroke="#38bdf8" stroke-width="1.5" />
+
+                <!-- Op-Amp Triangle U2:C -->
+                <polygon points="386,105 386,152 440,128" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8" />
+                <text x="393" y="119" fill="#f87171" font-family="JetBrains Mono" font-size="11" font-weight="700">-</text>
+                <text x="393" y="145" fill="#34d399" font-family="JetBrains Mono" font-size="11" font-weight="700">+</text>
+                <text x="381" y="111" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">9</text>
+                <text x="381" y="146" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">10</text>
+                <text x="445" y="124" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">8</text>
+
+                <!-- Non-inverting GND -->
+                <line x1="386" y1="140" x2="373" y2="140" stroke="#94a3b8" stroke-width="1.3" />
+                <line x1="373" y1="140" x2="373" y2="168" stroke="#94a3b8" stroke-width="1.3" />
+                <line x1="365" y1="168" x2="381" y2="168" stroke="#94a3b8" stroke-width="1.5" />
+                <text id="svg-kp-gain" x="422" y="178" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="9.5" font-weight="600">Kp = 3.60</text>
+              </g>
+
+              <!-- ========================================================= -->
+              <!-- STAGE 2B (MIDDLE): U2:D INTEGRAL (I) CONTROLLER           -->
+              <!-- ========================================================= -->
+              <g id="stage-u2d" class="stage-group" onclick="selectStage('u2d')">
+                <rect class="stage-box" x="334" y="204" width="150" height="144" rx="8" fill="#0f172a" stroke="#fbbf24" stroke-width="1.6" />
+                <text x="409" y="221" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono" font-size="11" font-weight="700">U2:D (I-Stage)</text>
+                <text x="409" y="233" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="9">TL074 Pins 12,13,14</text>
+
+                <!-- Feedback Capacitor Ci = 100nF -->
+                <line x1="370" y1="275" x2="370" y2="248" stroke="#fbbf24" stroke-width="1.5" />
+                <line x1="370" y1="248" x2="403" y2="248" stroke="#fbbf24" stroke-width="1.5" />
+                <line x1="403" y1="241" x2="403" y2="255" stroke="#fbbf24" stroke-width="2.2" />
+                <line x1="411" y1="241" x2="411" y2="255" stroke="#fbbf24" stroke-width="2.2" />
+                <line x1="411" y1="248" x2="458" y2="248" stroke="#fbbf24" stroke-width="1.5" />
+                <line x1="458" y1="248" x2="458" y2="288" stroke="#fbbf24" stroke-width="1.5" />
+                <text id="svg-ci-val" x="409" y="266" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="9.5" font-weight="700">Ci=100nF</text>
+
+                <!-- Input Resistor Ri -->
+                <rect x="339" y="271" width="28" height="8" rx="1.5" fill="#451a03" stroke="#fbbf24" stroke-width="1.3" />
+                <text id="svg-ri-val" x="353" y="265" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="8.5" font-weight="700">7.41k</text>
+                <line x1="367" y1="275" x2="386" y2="275" stroke="#fbbf24" stroke-width="1.5" />
+
+                <!-- Op-Amp Triangle U2:D -->
+                <polygon points="386,265 386,312 440,288" fill="#1e293b" stroke="#fbbf24" stroke-width="1.8" />
+                <text x="393" y="279" fill="#f87171" font-family="JetBrains Mono" font-size="11" font-weight="700">-</text>
+                <text x="393" y="305" fill="#34d399" font-family="JetBrains Mono" font-size="11" font-weight="700">+</text>
+                <text x="381" y="271" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">13</text>
+                <text x="381" y="306" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">12</text>
+                <text x="445" y="284" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">14</text>
+
+                <!-- Non-inverting GND -->
+                <line x1="386" y1="300" x2="373" y2="300" stroke="#94a3b8" stroke-width="1.3" />
+                <line x1="373" y1="300" x2="373" y2="328" stroke="#94a3b8" stroke-width="1.3" />
+                <line x1="365" y1="328" x2="381" y2="328" stroke="#94a3b8" stroke-width="1.5" />
+                <text id="svg-ki-gain" x="422" y="339" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono" font-size="9.5" font-weight="600">Ki = 1350 /s</text>
+              </g>
+
+              <!-- ========================================================= -->
+              <!-- STAGE 2C (BOTTOM): U3:A DERIVATIVE (D) CONTROLLER         -->
+              <!-- ========================================================= -->
+              <g id="stage-u3a" class="stage-group" onclick="selectStage('u3a')">
+                <rect class="stage-box" x="334" y="365" width="150" height="150" rx="8" fill="#0f172a" stroke="#a78bfa" stroke-width="1.6" />
+                <text x="409" y="382" text-anchor="middle" fill="#a78bfa" font-family="JetBrains Mono" font-size="11" font-weight="700">U3:A (D-Stage)</text>
+                <text x="409" y="394" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="9">Filtered Differentiator</text>
+
+                <!-- Feedback Resistor Rd -->
+                <line x1="382" y1="442" x2="382" y2="412" stroke="#a78bfa" stroke-width="1.5" />
+                <line x1="382" y1="412" x2="394" y2="412" stroke="#a78bfa" stroke-width="1.5" />
+                <rect x="394" y="406" width="44" height="12" rx="2" fill="#2e1065" stroke="#a78bfa" stroke-width="1.4" />
+                <line x1="438" y1="412" x2="458" y2="412" stroke="#a78bfa" stroke-width="1.5" />
+                <line x1="458" y1="412" x2="458" y2="455" stroke="#a78bfa" stroke-width="1.5" />
+                <text id="svg-rd-val" x="416" y="430" text-anchor="middle" fill="#ddd6fe" font-family="JetBrains Mono" font-size="9.5" font-weight="700">Rd=22.0k</text>
+
+                <!-- Series Input Filter Rf_d + Capacitor Cd -->
+                <rect x="338" y="438" width="18" height="7" rx="1.5" fill="#1e293b" stroke="#a78bfa" stroke-width="1.2" />
+                <text id="svg-rfd-val" x="347" y="433" text-anchor="middle" fill="#c4b5fd" font-family="JetBrains Mono" font-size="8">2.2k</text>
+                <line x1="356" y1="442" x2="365" y2="442" stroke="#a78bfa" stroke-width="1.5" />
+                <line x1="365" y1="435" x2="365" y2="449" stroke="#a78bfa" stroke-width="2.2" />
+                <line x1="371" y1="435" x2="371" y2="449" stroke="#a78bfa" stroke-width="2.2" />
+                <text id="svg-cd-val" x="368" y="460" text-anchor="middle" fill="#ddd6fe" font-family="JetBrains Mono" font-size="8">100nF</text>
+                <line x1="371" y1="442" x2="392" y2="442" stroke="#a78bfa" stroke-width="1.5" />
+
+                <!-- Op-Amp Triangle U3:A -->
+                <polygon points="392,432 392,478 444,455" fill="#1e293b" stroke="#a78bfa" stroke-width="1.8" />
+                <text x="399" y="446" fill="#f87171" font-family="JetBrains Mono" font-size="11" font-weight="700">-</text>
+                <text x="399" y="472" fill="#34d399" font-family="JetBrains Mono" font-size="11" font-weight="700">+</text>
+
+                <!-- Non-inverting GND -->
+                <line x1="392" y1="467" x2="380" y2="467" stroke="#94a3b8" stroke-width="1.3" />
+                <line x1="380" y1="467" x2="380" y2="494" stroke="#94a3b8" stroke-width="1.3" />
+                <line x1="372" y1="494" x2="388" y2="494" stroke="#94a3b8" stroke-width="1.5" />
+                <text id="svg-kd-gain" x="424" y="505" text-anchor="middle" fill="#a78bfa" font-family="JetBrains Mono" font-size="9.5" font-weight="600">Kd = 0.0022</text>
+              </g>
+
+              <!-- Output Wires from P, I, D Branches into U1:A Output Summer -->
+              <polyline id="wire-out-p" points="440,128 504,128 504,252 522,252" fill="none" stroke="#38bdf8" stroke-width="2" class="current-wire flow-forward" marker-end="url(#arrow-cyan)" />
+              <line id="wire-out-i" x1="440" y1="288" x2="522" y2="288" stroke="#fbbf24" stroke-width="2" class="current-wire flow-forward" marker-end="url(#arrow-amber)" />
+              <polyline id="wire-out-d" points="444,455 504,455 504,310 522,310" fill="none" stroke="#a78bfa" stroke-width="2" class="current-wire flow-forward" marker-end="url(#arrow-violet)" />
+
+              <!-- ========================================================= -->
+              <!-- STAGE 3: U1:A OUTPUT INVERTING SUMMER                     -->
+              <!-- ========================================================= -->
+              <g id="stage-u1a" class="stage-group" onclick="selectStage('u1a')">
+                <rect class="stage-box" x="526" y="190" width="116" height="175" rx="8" fill="#0f172a" stroke="#34d399" stroke-width="1.6" />
+                <text x="584" y="208" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="11" font-weight="700">U1:A (Sum)</text>
+                <text x="584" y="220" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="9">TL074 Pins 1,2,3</text>
+
+                <!-- Feedback Resistor R2 = 10k -->
+                <line x1="556" y1="265" x2="556" y2="235" stroke="#94a3b8" stroke-width="1.4" />
+                <rect x="568" y="229" width="34" height="11" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2" />
+                <line x1="556" y1="235" x2="568" y2="235" stroke="#94a3b8" stroke-width="1.4" />
+                <line x1="602" y1="235" x2="628" y2="235" stroke="#94a3b8" stroke-width="1.4" />
+                <line x1="628" y1="235" x2="628" y2="278" stroke="#94a3b8" stroke-width="1.4" />
+                <text x="585" y="249" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono" font-size="8.5">R2=10k</text>
+
+                <!-- 3 Summing input resistors (P, I, D) -->
+                <rect x="530" y="249" width="18" height="6" rx="1" fill="#1e293b" stroke="#38bdf8" stroke-width="1.1" />
+                <rect x="530" y="285" width="18" height="6" rx="1" fill="#1e293b" stroke="#fbbf24" stroke-width="1.1" />
+                <rect x="530" y="307" width="18" height="6" rx="1" fill="#1e293b" stroke="#a78bfa" stroke-width="1.1" />
+                <line x1="548" y1="252" x2="556" y2="252" stroke="#38bdf8" stroke-width="1.2" />
+                <line x1="548" y1="288" x2="556" y2="288" stroke="#fbbf24" stroke-width="1.2" />
+                <line x1="548" y1="310" x2="556" y2="310" stroke="#a78bfa" stroke-width="1.2" />
+                <line x1="556" y1="252" x2="556" y2="310" stroke="#e2e8f0" stroke-width="1.3" />
+                <line x1="556" y1="265" x2="570" y2="265" stroke="#e2e8f0" stroke-width="1.4" />
+
+                <!-- Op-Amp Triangle U1:A -->
+                <polygon points="570,254 570,302 620,278" fill="#1e293b" stroke="#34d399" stroke-width="1.8" />
+                <text x="576" y="267" fill="#f87171" font-family="JetBrains Mono" font-size="10" font-weight="700">-</text>
+                <text x="576" y="295" fill="#34d399" font-family="JetBrains Mono" font-size="10" font-weight="700">+</text>
+
+                <!-- GND -->
+                <line x1="570" y1="291" x2="562" y2="291" stroke="#94a3b8" stroke-width="1.2" />
+                <line x1="562" y1="291" x2="562" y2="332" stroke="#94a3b8" stroke-width="1.2" />
+                <line x1="555" y1="332" x2="569" y2="332" stroke="#94a3b8" stroke-width="1.4" />
+                <text x="584" y="352" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="9.5">u(t) = C(s)·E(s)</text>
+              </g>
+
+              <!-- Wire from Controller U1:A to Plant Block -->
+              <line id="wire-u-plant" x1="620" y1="278" x2="684" y2="278" stroke="#34d399" stroke-width="2.4" class="current-wire flow-forward" marker-end="url(#arrow-green)" />
+              <text id="curr-lbl-u" x="652" y="269" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="8.5">+I_u</text>
+
+              <!-- ========================================================= -->
+              <!-- DYNAMIC PLANT STAGES CONTAINER (Rendered via JS)          -->
+              <!-- ========================================================= -->
+              <g id="dynamic-plant-svg"></g>
+
+              <!-- ========================================================= -->
+              <!-- CLOSED FEEDBACK LOOP LINE FROM PLANT OUTPUT TO U2:B       -->
+              <!-- ========================================================= -->
+              <polyline id="wire-feedback" points="1178,278 1194,278 1194,552 128,552 128,291 150,291"
+                        fill="none" stroke="#fb7185" stroke-width="2.2"
+                        class="current-wire flow-forward" marker-end="url(#arrow-rose)" />
+              <text id="curr-lbl-fb" x="660" y="544" text-anchor="middle" fill="#fb7185" font-family="JetBrains Mono" font-size="9.5" font-weight="600">
+                ← Negative Feedback Current Path I_fb = y(t) / 10kΩ (Returns to U2:B Virtual Ground)
+              </text>
+
+              <!-- Bottom Status & Transfer Function Banner inside SVG -->
+              <g transform="translate(18, 578)">
+                <rect x="0" y="0" width="1184" height="112" rx="10" fill="#0b1120" stroke="#1e293b" stroke-width="1.5" />
+                <text x="20" y="25" fill="#38bdf8" font-family="JetBrains Mono" font-size="11" font-weight="700">
+                  REAL-TIME ANALOG CIRCUIT SUMMARY &amp; CURRENT FLOW LEGEND:
+                </text>
+                <text id="svg-eq-text" x="20" y="49" fill="#f8fafc" font-family="JetBrains Mono" font-size="12.5" font-weight="600">
+                  C(s) = 3.60 + 1350.0/s + 0.0022s/(0.00022s+1)  |  Rp = 36.0kΩ, Ri = 7.41kΩ (Ci=100nF), Rd = 22.0kΩ, Rf_d = 2.20kΩ (Cd=100nF)
+                </text>
+                <text id="svg-flow-legend-text" x="20" y="74" fill="#34d399" font-family="JetBrains Mono" font-size="10.5">
+                  ● Animated Dashes Show Conventional Current Flow Direction: Forward (+) during step rise; Reverses (-) during overshoot braking!
+                </text>
+                <text x="20" y="96" fill="#94a3b8" font-family="JetBrains Mono" font-size="10">
+                  ● Click any op-amp stage block above to inspect exact pinouts, resistor/capacitor formulas, and node voltages.
+                </text>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Stage Inspector Card (updates when user clicks any block) -->
+        <div id="stage-inspector" class="rounded-xl border border-slate-800 bg-slate-925 p-4 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b border-slate-800">
+            <div class="flex items-center gap-2">
+              <span id="insp-badge" class="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                U2:C (P-Stage)
+              </span>
+              <h2 id="insp-title" class="text-sm font-semibold text-slate-100">
+                Proportional Amplifier Stage — TL074 (Pins 8, 9, 10)
+              </h2>
+            </div>
+            <span id="insp-tf" class="text-xs font-mono text-sky-400 bg-slate-900 px-2.5 py-1 rounded border border-slate-800">
+              V_P(s) / V_err(s) = -Rp / 10k = -3.60
+            </span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div>
+              <h3 class="font-mono uppercase tracking-wider text-[11px] text-slate-400 mb-1.5">Analog Pin-by-Pin Wiring &amp; Component Values</h3>
+              <ul id="insp-pins" class="space-y-1 font-mono text-slate-300"></ul>
+            </div>
+            <div>
+              <h3 class="font-mono uppercase tracking-wider text-[11px] text-slate-400 mb-1.5">Circuit Operation &amp; Current Flow</h3>
+              <p id="insp-desc" class="text-slate-300 leading-relaxed"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: PID Gain Sliders & Live Closed-Loop Step Response Scope (4 cols) -->
+      <div class="xl:col-span-4 flex flex-col gap-4">
+
+        <!-- Interactive P, I, D Tuning Sliders -->
+        <div class="rounded-xl border border-slate-800 bg-slate-925 p-4 shadow-xl">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+              3. PID Gain Sliders &amp; Analog Values
+            </h2>
+            <span class="text-[11px] font-mono text-slate-400">Cᵢ = C_d = 100 nF</span>
+          </div>
+
+          <div class="space-y-3">
+            <!-- Kp Slider -->
+            <div id="card-kp" class="p-3 rounded-lg bg-slate-900/90 border border-slate-800 transition">
+              <div class="flex justify-between items-center mb-1">
+                <label for="slider-kp" class="text-xs font-medium text-sky-300">Proportional Gain (Kₚ)</label>
+                <div class="flex items-center gap-1.5">
+                  <input id="num-kp" type="number" step="0.05" min="0" max="50" value="3.60" onchange="syncFromNumber('kp')"
+                         class="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right text-xs font-mono font-bold text-sky-400 focus:outline-none" />
+                </div>
+              </div>
+              <input id="slider-kp" type="range" min="0.05" max="15.0" step="0.05" value="3.60" oninput="syncFromSlider('kp')" class="w-full" />
+              <div class="flex justify-between items-center mt-1 text-[11px] font-mono text-slate-400">
+                <span>U2:C Feedback Rₚ (Rᵢₙ = 10k):</span>
+                <span id="readout-rp" class="text-sky-300 font-semibold">36.00 kΩ</span>
+              </div>
+            </div>
+
+            <!-- Ki Slider -->
+            <div id="card-ki" class="p-3 rounded-lg bg-slate-900/90 border border-slate-800 transition">
+              <div class="flex justify-between items-center mb-1">
+                <label for="slider-ki" class="text-xs font-medium text-amber-300">Integral Gain (Kᵢ = Kₚ / Tᵢ)</label>
+                <div class="flex items-center gap-1.5">
+                  <input id="num-ki" type="number" step="10" min="0" max="20000" value="1350" onchange="syncFromNumber('ki')"
+                         class="w-20 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right text-xs font-mono font-bold text-amber-400 focus:outline-none" />
+                  <span class="text-[10px] font-mono text-slate-500">s⁻¹</span>
+                </div>
+              </div>
+              <input id="slider-ki" type="range" min="5" max="5000" step="5" value="1350" oninput="syncFromSlider('ki')" class="w-full" />
+              <div class="flex justify-between items-center mt-1 text-[11px] font-mono text-slate-400">
+                <span>U2:D Input Resistor Rᵢ (Cᵢ = 100nF):</span>
+                <span id="readout-ri" class="text-amber-300 font-semibold">7.41 kΩ</span>
+              </div>
+            </div>
+
+            <!-- Kd Slider -->
+            <div id="card-kd" class="p-3 rounded-lg bg-slate-900/90 border border-slate-800 transition">
+              <div class="flex justify-between items-center mb-1">
+                <label for="slider-kd" class="text-xs font-medium text-violet-300">Derivative Gain (K_d = Kₚ · T_d)</label>
+                <div class="flex items-center gap-1.5">
+                  <input id="num-kd" type="number" step="0.0001" min="0" max="5" value="0.0022" onchange="syncFromNumber('kd')"
+                         class="w-20 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right text-xs font-mono font-bold text-violet-400 focus:outline-none" />
+                  <span class="text-[10px] font-mono text-slate-500">s</span>
+                </div>
+              </div>
+              <input id="slider-kd" type="range" min="0.0001" max="0.0250" step="0.0001" value="0.0022" oninput="syncFromSlider('kd')" class="w-full" />
+              <div class="flex justify-between items-center mt-1 text-[11px] font-mono text-slate-400">
+                <span>U3:A R_d &amp; Filter R_f (C_d = 100nF):</span>
+                <span id="readout-rd" class="text-violet-300 font-semibold">22.0k / 2.20k</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Closed-Loop Step Response Oscilloscope -->
+        <div class="rounded-xl border border-slate-800 bg-slate-925 p-4 shadow-xl flex flex-col">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h2 class="text-sm font-semibold text-slate-100">4. Live Closed-Loop Step Response</h2>
+              <p class="text-[11px] text-slate-400 font-mono">Solid: Ref &amp; Output | Dashed: P-only, I-only, D-only</p>
+            </div>
+          </div>
+
+          <!-- Interactive Trace Legend Toggles -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 mb-2.5 text-[11px] font-mono">
+            <label class="flex items-center gap-1.5 text-slate-200 cursor-pointer select-none bg-slate-900/70 px-2 py-1 rounded border border-slate-800">
+              <input type="checkbox" id="show-ref" checked onchange="drawScope()" class="rounded border-slate-700 bg-slate-800 text-slate-200 focus:ring-0">
+              <span class="w-3.5 h-0.5 bg-slate-200 inline-block"></span>
+              <span>Ref Input</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-emerald-300 cursor-pointer select-none bg-slate-900/70 px-2 py-1 rounded border border-slate-800">
+              <input type="checkbox" id="show-main" checked onchange="drawScope()" class="rounded border-slate-700 bg-slate-800 text-emerald-400 focus:ring-0">
+              <span class="w-3.5 h-0.5 bg-emerald-400 inline-block"></span>
+              <span>Output y(t)</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-sky-300 cursor-pointer select-none bg-slate-900/70 px-2 py-1 rounded border border-slate-800">
+              <input type="checkbox" id="show-p-only" checked onchange="drawScope()" class="rounded border-slate-700 bg-slate-800 text-sky-400 focus:ring-0">
+              <span class="w-3.5 border-b-2 border-dashed border-sky-400 inline-block"></span>
+              <span>P-Only</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-amber-300 cursor-pointer select-none bg-slate-900/70 px-2 py-1 rounded border border-slate-800">
+              <input type="checkbox" id="show-i-only" checked onchange="drawScope()" class="rounded border-slate-700 bg-slate-800 text-amber-400 focus:ring-0">
+              <span class="w-3.5 border-b-2 border-dashed border-amber-400 inline-block"></span>
+              <span>I-Only</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-violet-300 cursor-pointer select-none bg-slate-900/70 px-2 py-1 rounded border border-slate-800">
+              <input type="checkbox" id="show-d-only" checked onchange="drawScope()" class="rounded border-slate-700 bg-slate-800 text-violet-400 focus:ring-0">
+              <span class="w-3.5 border-b-2 border-dashed border-violet-400 inline-block"></span>
+              <span>D-Only</span>
+            </label>
+          </div>
+
+          <!-- Responsive Oscilloscope Canvas -->
+          <div id="scope-container" class="w-full h-64 rounded-lg bg-slate-950 border border-slate-800 relative overflow-hidden">
+            <canvas id="scope-canvas" class="block w-full h-full"></canvas>
+          </div>
+
+          <!-- Live Step Response Performance Metrics -->
+          <div class="grid grid-cols-4 gap-2 mt-3 text-center font-mono">
+            <div class="p-2 rounded-lg bg-slate-900 border border-slate-800">
+              <div class="text-[10px] text-slate-400 uppercase">Overshoot</div>
+              <div id="metric-os" class="text-xs font-bold text-amber-400 mt-0.5">0.0%</div>
+            </div>
+            <div class="p-2 rounded-lg bg-slate-900 border border-slate-800">
+              <div class="text-[10px] text-slate-400 uppercase">Rise Time</div>
+              <div id="metric-tr" class="text-xs font-bold text-sky-400 mt-0.5">0.0 ms</div>
+            </div>
+            <div class="p-2 rounded-lg bg-slate-900 border border-slate-800">
+              <div class="text-[10px] text-slate-400 uppercase">Settling (2%)</div>
+              <div id="metric-ts" class="text-xs font-bold text-violet-400 mt-0.5">0.0 ms</div>
+            </div>
+            <div class="p-2 rounded-lg bg-slate-900 border border-slate-800">
+              <div class="text-[10px] text-slate-400 uppercase">Steady Err</div>
+              <div id="metric-ess" class="text-xs font-bold text-emerald-400 mt-0.5">0.0%</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- TAB 2: COMPONENT BOM & ANALOG REALIZATION GUIDE -->
+    <div id="view-bom" class="hidden">
+      <div class="rounded-xl border border-slate-800 bg-slate-925 p-5 shadow-xl max-w-5xl mx-auto">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-800">
+          <div>
+            <h2 class="text-base font-semibold text-slate-100">Real-Time Analog Circuit Bill of Materials &amp; Netlist Summary</h2>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Automatically computed resistor and capacitor values for TL074 quad JFET op-amps (±15V rails).
+            </p>
+          </div>
+          <button onclick="copyBomSummary()" id="btn-copy-bom" class="px-3 py-1.5 rounded-lg text-xs font-mono bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 transition">
+            Copy Netlist &amp; Values
+          </button>
+        </div>
+
+        <div id="bom-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // GLOBAL APPLICATION STATE
+    // =========================================================================
+    const state = {
+      ctrlType: 'PID', // 'P' | 'I' | 'PI' | 'PD' | 'PID'
+      kp: 3.60,
+      ki: 1350,
+      kd: 0.0022,
+      nFilter: 10,
+      vRef: 2.0,
+      tMaxMs: 25,
+      num: [1],
+      den: [1e-9, 3e-6, 0.003, 1],
+      selectedStage: 'u2c',
+      simTraces: {
+        ref: [],
+        main: [],
+        pOnly: [],
+        iOnly: [],
+        dOnly: []
+      }
+    };
+
+    const PRESETS = {
+      lag3: {
+        num: '1',
+        den: '1e-9, 3e-6, 0.003, 1',
+        tMaxMs: 25,
+        kp: 3.60, ki: 1350, kd: 0.0022
+      },
+      lag1: {
+        num: '1',
+        den: '0.01, 1',
+        tMaxMs: 40,
+        kp: 4.50, ki: 450, kd: 0.0005
+      },
+      second_under: {
+        num: '2500',
+        den: '1, 30, 2500',
+        tMaxMs: 120,
+        kp: 1.80, ki: 85, kd: 0.025
+      },
+      msd: {
+        num: '1',
+        den: '0.0005, 0.015, 1',
+        tMaxMs: 120,
+        kp: 2.50, ki: 110, kd: 0.035
+      },
+      integrator_lag: {
+        num: '50',
+        den: '0.005, 1, 0',
+        tMaxMs: 150,
+        kp: 1.20, ki: 8, kd: 0.018
+      }
+    };
+
+    // =========================================================================
+    // POLYNOMIAL PARSER (Supports both "1, 3, 2" and "s^2 + 3s + 2")
+    // =========================================================================
+    function parsePolynomialInput(rawStr) {
+      const str = rawStr.trim();
+      if (!str) throw new Error('Polynomial input cannot be empty.');
+
+      // Format A: Comma or space separated list of numbers (highest power first)
+      if (!/[sS]/.test(str)) {
+        const parts = str.split(/[\s,]+/).filter(Boolean).map(Number);
+        if (parts.length === 0 || parts.some(isNaN)) {
+          throw new Error(`Invalid coefficient list: "${rawStr}"`);
+        }
+        // Strip leading zeros
+        while (parts.length > 1 && Math.abs(parts[0]) < 1e-18) parts.shift();
+        if (parts.every(v => Math.abs(v) < 1e-18)) {
+          throw new Error('Polynomial cannot be identically zero.');
+        }
+        return parts;
+      }
+
+      // Format B: Symbolic polynomial in s, e.g., "0.001s^3 + 3s^2 + 3s + 1"
+      const normalized = str.replace(/\s+/g, '').replace(/-/g, '+-');
+      const terms = normalized.split('+').filter(Boolean);
+      const coeffMap = new Map();
+      let maxPow = 0;
+
+      for (const term of terms) {
+        const match = term.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)?\*?[sS](?:\^(\d+))?$/);
+        if (match) {
+          let cStr = match[1];
+          let c = 1;
+          if (cStr === '-') c = -1;
+          else if (cStr === '+' || cStr === undefined || cStr === '') c = 1;
+          else c = parseFloat(cStr);
+          const p = match[2] !== undefined ? parseInt(match[2], 10) : 1;
+          if (isNaN(c) || isNaN(p)) throw new Error(`Cannot parse term "${term}"`);
+          maxPow = Math.max(maxPow, p);
+          coeffMap.set(p, (coeffMap.get(p) || 0) + c);
+        } else {
+          // Constant term
+          const c = parseFloat(term);
+          if (isNaN(c)) throw new Error(`Cannot parse term "${term}"`);
+          coeffMap.set(0, (coeffMap.get(0) || 0) + c);
+        }
+      }
+
+      const coeffs = [];
+      for (let p = maxPow; p >= 0; p--) {
+        coeffs.push(coeffMap.get(p) || 0);
+      }
+      while (coeffs.length > 1 && Math.abs(coeffs[0]) < 1e-18) coeffs.shift();
+      if (coeffs.every(v => Math.abs(v) < 1e-18)) {
+        throw new Error('Polynomial cannot be identically zero.');
+      }
+      return coeffs;
+    }
+
+    function formatNumberSci(val) {
+      const abs = Math.abs(val);
+      if (abs === 0) return '0';
+      if (abs >= 0.001 && abs < 10000) {
+        return Number(val.toPrecision(4)).toString();
+      }
+      return val.toExponential(2);
+    }
+
+    function formatPolyHTML(coeffs) {
+      const deg = coeffs.length - 1;
+      const parts = [];
+      coeffs.forEach((c, idx) => {
+        const p = deg - idx;
+        if (Math.abs(c) < 1e-18 && deg > 0) return;
+        const sign = c < 0 ? ' - ' : (parts.length > 0 ? ' + ' : '');
+        const absC = Math.abs(c);
+        const cStr = (absC === 1 && p > 0) ? '' : formatNumberSci(absC);
+        let sTerm = '';
+        if (p === 1) sTerm = cStr ? `${cStr}·s` : 's';
+        else if (p > 1) sTerm = cStr ? `${cStr}·s^${p}` : `s^${p}`;
+        else sTerm = cStr;
+        parts.push(sign + sTerm);
+      });
+      return parts.join('') || '0';
+    }
+
+    function parseAndApplyPlant(triggerSim = true) {
+      const errBox = document.getElementById('plant-error');
+      try {
+        const num = parsePolynomialInput(document.getElementById('input-num').value);
+        const den = parsePolynomialInput(document.getElementById('input-den').value);
+        if (num.length > den.length) {
+          throw new Error('Improper transfer function: Numerator degree cannot exceed Denominator degree.');
+        }
+        if (den.length - 1 > 6) {
+          throw new Error('Maximum supported plant order is 6th order.');
+        }
+        state.num = num;
+        state.den = den;
+        errBox.classList.add('hidden');
+
+        const numStr = formatPolyHTML(num);
+        const denStr = formatPolyHTML(den);
+        const gsDisplay = `G(s) = (${numStr}) / (${denStr})`;
+        document.getElementById('formatted-gs').textContent = gsDisplay;
+        document.getElementById('plant-order-badge').textContent = `Order: ${den.length - 1}`;
+        document.getElementById('header-subtitle').textContent = `${gsDisplay}  |  State-Space RK4 + Real-Time Current Flow`;
+
+        renderDynamicPlantSVG();
+        if (triggerSim) onParamChange();
+      } catch (err) {
+        errBox.textContent = `⚠ ${err.message}`;
+        errBox.classList.remove('hidden');
+      }
+    }
+
+    function applyPlantPreset() {
+      const key = document.getElementById('plant-preset').value;
+      if (key === 'custom') return;
+      const p = PRESETS[key];
+      document.getElementById('input-num').value = p.num;
+      document.getElementById('input-den').value = p.den;
+      document.getElementById('input-tmax').value = p.tMaxMs;
+      state.kp = p.kp;
+      state.ki = p.ki;
+      state.kd = p.kd;
+      syncInputsFromState();
+      parseAndApplyPlant(true);
+    }
+
+    function autoScaleWindow() {
+      // Estimate dominant time constant from denominator coefficients
+      const den = state.den;
+      const n = den.length - 1;
+      let estTau = 0.005;
+      if (n >= 1 && Math.abs(den[n]) > 1e-12) {
+        estTau = Math.abs(den[n - 1] / den[n]);
+      } else if (n >= 2 && Math.abs(den[n - 1]) > 1e-12) {
+        estTau = Math.abs(den[n - 2] / den[n - 1]);
+      }
+      const winMs = Math.min(2000, Math.max(10, Math.round(estTau * 1000 * 8)));
+      document.getElementById('input-tmax').value = winMs;
+      onParamChange();
+    }
+
+    function autoTuneZN() {
+      // Heuristic step-response / model-based tuning for current plant
+      const den = state.den;
+      const num = state.num;
+      const n = den.length - 1;
+      const dcGain = Math.abs(den[n]) > 1e-12 ? (num[num.length - 1] / den[n]) : 1.0;
+      const kScale = Math.max(0.05, Math.min(20, 1.0 / Math.abs(dcGain || 1)));
+
+      let estTau = 0.002;
+      if (n >= 1 && Math.abs(den[n]) > 1e-12) {
+        estTau = Math.max(0.0005, Math.abs(den[n - 1] / den[n]) / Math.max(1, n));
+      }
+
+      state.kp = Number((2.8 * kScale).toFixed(2));
+      state.ki = Number(((state.kp / (2.5 * estTau))).toFixed(0));
+      state.kd = Number((state.kp * 0.6 * estTau).toFixed(4));
+      syncInputsFromState();
+      onParamChange();
+    }
+
+    // =========================================================================
+    // CONTROLLER TYPE & GAIN SYNCHRONIZATION
+    // =========================================================================
+    function setControllerType(type) {
+      state.ctrlType = type;
+
+      // Update pill buttons styling
+      document.querySelectorAll('.ctrl-btn').forEach(btn => {
+        const active = btn.dataset.type === type;
+        btn.className = active
+          ? 'ctrl-btn px-2.5 py-1 rounded-md text-xs font-mono font-bold transition bg-sky-500/25 text-sky-300 border border-sky-500/40 shadow-sm'
+          : 'ctrl-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition text-slate-400 hover:text-slate-200';
+      });
+
+      const hasP = type.includes('P');
+      const hasI = type.includes('I');
+      const hasD = type.includes('D');
+
+      // Enable/disable sliders & dim inactive gain cards
+      document.getElementById('slider-kp').disabled = !hasP;
+      document.getElementById('num-kp').disabled = !hasP;
+      document.getElementById('card-kp').style.opacity = hasP ? '1' : '0.42';
+
+      document.getElementById('slider-ki').disabled = !hasI;
+      document.getElementById('num-ki').disabled = !hasI;
+      document.getElementById('card-ki').style.opacity = hasI ? '1' : '0.42';
+
+      document.getElementById('slider-kd').disabled = !hasD;
+      document.getElementById('num-kd').disabled = !hasD;
+      document.getElementById('card-kd').style.opacity = hasD ? '1' : '0.42';
+
+      // Visually highlight or bypass SVG op-amp stages
+      document.getElementById('stage-u2c').classList.toggle('stage-bypassed', !hasP);
+      document.getElementById('stage-u2d').classList.toggle('stage-bypassed', !hasI);
+      document.getElementById('stage-u3a').classList.toggle('stage-bypassed', !hasD);
+
+      document.getElementById('header-badge').textContent = `${type} Mode · TL074 Real Values`;
+      onParamChange();
+    }
+
+    function syncInputsFromState() {
+      document.getElementById('slider-kp').value = Math.min(15, Math.max(0.05, state.kp));
+      document.getElementById('num-kp').value = state.kp;
+      document.getElementById('slider-ki').value = Math.min(5000, Math.max(5, state.ki));
+      document.getElementById('num-ki').value = state.ki;
+      document.getElementById('slider-kd').value = Math.min(0.025, Math.max(0.0001, state.kd));
+      document.getElementById('num-kd').value = state.kd;
+    }
+
+    function syncFromSlider(param) {
+      if (param === 'kp') {
+        state.kp = parseFloat(document.getElementById('slider-kp').value);
+        document.getElementById('num-kp').value = state.kp.toFixed(2);
+      } else if (param === 'ki') {
+        state.ki = parseFloat(document.getElementById('slider-ki').value);
+        document.getElementById('num-ki').value = state.ki.toFixed(0);
+      } else if (param === 'kd') {
+        state.kd = parseFloat(document.getElementById('slider-kd').value);
+        document.getElementById('num-kd').value = state.kd.toFixed(4);
+      }
+      onParamChange();
+    }
+
+    function syncFromNumber(param) {
+      if (param === 'kp') {
+        state.kp = Math.max(0, parseFloat(document.getElementById('num-kp').value) || 0);
+        document.getElementById('slider-kp').value = Math.min(15, state.kp);
+      } else if (param === 'ki') {
+        state.ki = Math.max(0, parseFloat(document.getElementById('num-ki').value) || 0);
+        document.getElementById('slider-ki').value = Math.min(5000, state.ki);
+      } else if (param === 'kd') {
+        state.kd = Math.max(0, parseFloat(document.getElementById('num-kd').value) || 0);
+        document.getElementById('slider-kd').value = Math.min(0.025, state.kd);
+      }
+      onParamChange();
+    }
+
+    function formatResistor(ohms) {
+      if (!isFinite(ohms) || ohms <= 0) return 'Open';
+      if (ohms >= 1e6) return `${(ohms / 1e6).toFixed(2)} MΩ`;
+      if (ohms >= 1e3) return `${(ohms / 1e3).toFixed(2)} kΩ`;
+      return `${ohms.toFixed(1)} Ω`;
+    }
+
+    function getAnalogComponents() {
+      const hasP = state.ctrlType.includes('P');
+      const hasI = state.ctrlType.includes('I');
+      const hasD = state.ctrlType.includes('D');
+
+      const kpEff = hasP ? state.kp : 0;
+      const kiEff = hasI ? state.ki : 0;
+      const kdEff = hasD ? state.kd : 0;
+
+      // Standard hardware capacitor choices: Ci = 100 nF, Cd = 100 nF, Rin = 10 kOhm
+      const rIn = 10000;
+      const cI = 100e-9;
+      const cD = 100e-9;
+
+      const rpOhm = kpEff > 0 ? kpEff * rIn : Infinity;
+      const riOhm = kiEff > 0 ? 1.0 / (kiEff * cI) : Infinity;
+      const rdOhm = kdEff > 0 ? kdEff / cD : 0;
+      const tauF = (kdEff > 0 && kpEff > 0) ? (kdEff / (kpEff * state.nFilter)) : (kdEff > 0 ? (kdEff / (10 * state.nFilter)) : 0);
+      const rfdOhm = tauF > 0 ? (tauF / cD) : 0;
+
+      return { hasP, hasI, hasD, kpEff, kiEff, kdEff, rIn, cI, cD, rpOhm, riOhm, rdOhm, rfdOhm, tauF };
+    }
+
+    function onParamChange() {
+      state.vRef = Math.max(0.1, parseFloat(document.getElementById('input-vref').value) || 2.0);
+      state.tMaxMs = Math.max(2, parseFloat(document.getElementById('input-tmax').value) || 25);
+      state.nFilter = Math.max(2, parseFloat(document.getElementById('input-nfilter').value) || 10);
+
+      const comp = getAnalogComponents();
+
+      // Update Component Readouts in Sliders
+      document.getElementById('readout-rp').textContent = comp.hasP ? formatResistor(comp.rpOhm) : 'Bypassed';
+      document.getElementById('readout-ri').textContent = comp.hasI ? formatResistor(comp.riOhm) : 'Bypassed';
+      document.getElementById('readout-rd').textContent = comp.hasD
+        ? `${formatResistor(comp.rdOhm)} / ${formatResistor(comp.rfdOhm)}`
+        : 'Bypassed';
+
+      // Build Live C(s) Transfer Function String
+      const csParts = [];
+      const activeNames = [];
+      if (comp.hasP) {
+        csParts.push(comp.kpEff.toFixed(2));
+        activeNames.push('P');
+      }
+      if (comp.hasI) {
+        csParts.push(`${comp.kiEff.toFixed(1)} / s`);
+        activeNames.push('I');
+      }
+      if (comp.hasD) {
+        csParts.push(`(${comp.kdEff.toFixed(4)}·s) / (${formatNumberSci(comp.tauF)}·s + 1)`);
+        activeNames.push('D');
+      }
+      const csExpr = csParts.length ? `C(s) = ${csParts.join(' + ')}` : 'C(s) = 0';
+      document.getElementById('formatted-cs').textContent = csExpr;
+      document.getElementById('cs-branch-summary').textContent = `Active Branches: ${activeNames.join(' + ') || 'None'}`;
+
+      // Update SVG Schematic Labels with Real Component Values
+      document.getElementById('svg-vref-label').textContent = `Step ${state.vRef.toFixed(1)}V`;
+      document.getElementById('svg-rp-val').textContent = comp.hasP ? `Rp=${(comp.rpOhm / 1000).toFixed(1)}k` : 'OPEN';
+      document.getElementById('svg-kp-gain').textContent = comp.hasP ? `Kp = ${comp.kpEff.toFixed(2)}` : 'OFF';
+
+      document.getElementById('svg-ri-val').textContent = comp.hasI ? `${(comp.riOhm / 1000).toFixed(2)}k` : 'OPEN';
+      document.getElementById('svg-ki-gain').textContent = comp.hasI ? `Ki = ${comp.kiEff.toFixed(0)} /s` : 'OFF';
+
+      document.getElementById('svg-rd-val').textContent = comp.hasD ? `Rd=${(comp.rdOhm / 1000).toFixed(1)}k` : 'SHORT';
+      document.getElementById('svg-rfd-val').textContent = comp.hasD ? `${(comp.rfdOhm / 1000).toFixed(2)}k` : 'OFF';
+      document.getElementById('svg-kd-gain').textContent = comp.hasD ? `Kd = ${comp.kdEff.toFixed(4)}` : 'OFF';
+
+      document.getElementById('svg-eq-text').textContent =
+        `${csExpr}   |   Rp=${formatResistor(comp.rpOhm)}, Ri=${formatResistor(comp.riOhm)}, Rd=${formatResistor(comp.rdOhm)}`;
+
+      updateCurrentAnimations();
+      renderInspector();
+      renderBomGrid();
+      runSimulation();
+    }
+
+    // =========================================================================
+    // DIRECTIONAL CURRENT FLOW ANIMATION ENGINE
+    // =========================================================================
+    function updateCurrentAnimations() {
+      const enabled = document.getElementById('toggle-flow').checked;
+      const phase = document.getElementById('current-phase-mode').value;
+      const comp = getAnalogComponents();
+
+      // Determine flow direction classes based on physical circuit behavior
+      // In inverting op-amp stages, input current flows into virtual ground when input > 0,
+      // and feedback current flows from output to virtual ground (opposite polarity).
+      let mainDir = 'flow-forward';
+      let fbDir = 'flow-forward';
+      let speed = '0.8s';
+      let legendMsg = '● Conventional Current Flow: Forward (+I) driving plant toward setpoint; Negative Feedback returns y(t) to U2:B.';
+
+      if (!enabled) {
+        document.querySelectorAll('.current-wire').forEach(w => {
+          w.classList.remove('flow-forward', 'flow-reverse', 'flow-idle');
+        });
+        return;
+      }
+
+      if (phase === 'transient') {
+        mainDir = 'flow-forward';
+        fbDir = 'flow-forward';
+        speed = '0.65s';
+        legendMsg = '● Transient Step (+e > 0): Positive current flows from V_ref → U2:B → Active PID Branches → U1:A → Plant.';
+      } else if (phase === 'overshoot') {
+        mainDir = 'flow-reverse';
+        fbDir = 'flow-forward';
+        speed = '0.75s';
+        legendMsg = '● Overshoot Braking (-e < 0): Feedback exceeds V_ref; P & D branch currents REVERSE polarity to pull output down!';
+      } else {
+        mainDir = 'flow-idle';
+        fbDir = 'flow-forward';
+        speed = '1.8s';
+        legendMsg = '● Steady-State Hold (e ≈ 0): P & D currents drop near zero; Integral capacitor Ci holds steady bias current!';
+      }
+
+      document.getElementById('svg-flow-legend-text').textContent = legendMsg;
+
+      const setWireState = (id, active, dirClass) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('flow-forward', 'flow-reverse', 'flow-idle');
+        el.style.setProperty('--flow-speed', speed);
+        if (!active) {
+          el.classList.add('flow-idle');
+          el.style.opacity = '0.22';
+        } else {
+          el.style.opacity = '1';
+          el.classList.add(dirClass);
+        }
+      };
+
+      setWireState('wire-ref', true, 'flow-forward');
+      setWireState('wire-err-trunk', true, mainDir);
+      setWireState('wire-in-p', comp.hasP, mainDir);
+      setWireState('wire-out-p', comp.hasP, mainDir);
+
+      // Integral branch maintains holding current even at steady state
+      setWireState('wire-in-i', comp.hasI, phase === 'steady' ? 'flow-idle' : mainDir);
+      setWireState('wire-out-i', comp.hasI, phase === 'steady' ? 'flow-forward' : mainDir);
+
+      setWireState('wire-in-d', comp.hasD, mainDir);
+      setWireState('wire-out-d', comp.hasD, mainDir);
+
+      setWireState('wire-u-plant', true, phase === 'steady' ? 'flow-forward' : mainDir);
+      setWireState('wire-feedback', true, fbDir);
+
+      // Plant internal stage wires
+      document.querySelectorAll('.plant-flow-wire').forEach(el => {
+        el.classList.remove('flow-forward', 'flow-reverse', 'flow-idle');
+        el.style.setProperty('--flow-speed', speed);
+        el.classList.add(phase === 'overshoot' ? 'flow-reverse' : 'flow-forward');
+      });
+    }
+
+    // =========================================================================
+    // DYNAMIC PLANT SVG GENERATOR (Adapts to Plant Order & Polynomials)
+    // =========================================================================
+    function renderDynamicPlantSVG() {
+      const container = document.getElementById('dynamic-plant-svg');
+      const den = state.den;
+      const num = state.num;
+      const order = den.length - 1;
+      const numStr = formatPolyHTML(num);
+      const denStr = formatPolyHTML(den);
+
+      document.getElementById('svg-plant-zone-title').textContent =
+        `ANALOG PLANT REALIZATION G(s) — ORDER ${order}`;
+
+      // Check if plant is pure cascaded 1st-order lags (e.g., 1/(tau*s + 1)^n) or general rational G(s)
+      const isPureCascade = order >= 1 && order <= 3 && num.length === 1 && Math.abs(den[den.length - 1]) > 1e-12;
+      let html = '';
+
+      if (isPureCascade) {
+        // Compute effective per-stage time constant tau = (a_n / a_0)^(1/order)
+        const a0 = den[den.length - 1];
+        const an = den[0];
+        const tau = Math.pow(Math.abs(an / a0), 1 / order);
+        const rStage = 10000; // 10kOhm
+        const cStageF = tau / rStage;
+        const cLabel = cStageF >= 1e-6 ? `${(cStageF * 1e6).toFixed(2)}uF` : `${(cStageF * 1e9).toFixed(1)}nF`;
+        const dcGain = num[0] / a0;
+
+        const stageWidth = 114;
+        const gap = 24;
+        const startX = 688;
+
+        for (let i = 0; i < order; i++) {
+          const x = startX + i * (stageWidth + gap);
+          const stageId = `plant${i + 1}`;
+          html += `
+            <g id="stage-${stageId}" class="stage-group" onclick="selectStage('${stageId}')">
+              <rect class="stage-box" x="${x}" y="196" width="${stageWidth}" height="162" rx="8" fill="#0f172a" stroke="#334155" stroke-width="1.5" />
+              <text x="${x + stageWidth / 2}" y="214" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="10.5" font-weight="700">Pole ${i + 1} (U${i + 4})</text>
+              <text x="${x + stageWidth / 2}" y="226" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="8.5">10k || ${cLabel}</text>
+
+              <!-- Feedback R || C -->
+              <line x1="${x + 28}" y1="278" x2="${x + 28}" y2="242" stroke="#94a3b8" stroke-width="1.3" />
+              <line x1="${x + 28}" y1="242" x2="${x + 98}" y2="242" stroke="#94a3b8" stroke-width="1.3" />
+              <line x1="${x + 98}" y1="242" x2="${x + 98}" y2="278" stroke="#94a3b8" stroke-width="1.3" />
+              <rect x="${x + 48}" y="237" width="28" height="9" rx="1.5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2" />
+              <!-- Capacitor C -->
+              <line x1="${x + 40}" y1="242" x2="${x + 40}" y2="254" stroke="#38bdf8" stroke-width="1.2" />
+              <line x1="${x + 40}" y1="254" x2="${x + 59}" y2="254" stroke="#38bdf8" stroke-width="1.2" />
+              <line x1="${x + 59}" y1="249" x2="${x + 59}" y2="259" stroke="#38bdf8" stroke-width="1.8" />
+              <line x1="${x + 65}" y1="249" x2="${x + 65}" y2="259" stroke="#38bdf8" stroke-width="1.8" />
+              <line x1="${x + 65}" y1="254" x2="${x + 86}" y2="254" stroke="#38bdf8" stroke-width="1.2" />
+              <line x1="${x + 86}" y1="254" x2="${x + 86}" y2="242" stroke="#38bdf8" stroke-width="1.2" />
+
+              <!-- Input Resistor -->
+              <rect x="${x + 6}" y="274" width="20" height="7" rx="1.5" fill="#1e293b" stroke="#34d399" stroke-width="1.2" />
+              <line x1="${x + 26}" y1="278" x2="${x + 42}" y2="278" stroke="#e2e8f0" stroke-width="1.4" />
+
+              <!-- Op-Amp -->
+              <polygon points="${x + 42},264 ${x + 42},306 ${x + 88},285" fill="#1e293b" stroke="#34d399" stroke-width="1.6" />
+              <text x="${x + 48}" y="277" fill="#f87171" font-family="JetBrains Mono" font-size="9.5" font-weight="700">-</text>
+              <text x="${x + 48}" y="299" fill="#34d399" font-family="JetBrains Mono" font-size="9.5" font-weight="700">+</text>
+
+              <line x1="${x + 42}" y1="296" x2="${x + 34}" y2="296" stroke="#94a3b8" stroke-width="1.2" />
+              <line x1="${x + 34}" y1="296" x2="${x + 34}" y2="324" stroke="#94a3b8" stroke-width="1.2" />
+              <line x1="${x + 28}" y1="324" x2="${x + 40}" y2="324" stroke="#94a3b8" stroke-width="1.4" />
+              <text x="${x + stageWidth / 2}" y="344" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">-1/(${formatNumberSci(tau)}s+1)</text>
+            </g>
+          `;
+
+          if (i < order - 1) {
+            const wx1 = x + stageWidth;
+            const wx2 = x + stageWidth + gap;
+            html += `<line x1="${wx1}" y1="278" x2="${wx2}" y2="278" stroke="#34d399" stroke-width="2" class="plant-flow-wire flow-forward" marker-end="url(#arrow-green)" />`;
+          }
+        }
+
+        // Output Buffer / Gain & Sign Restoration Stage
+        const lastX = startX + order * (stageWidth + gap);
+        const rGainK = Math.abs(dcGain) * 10;
+        html += `
+          <line x1="${lastX - gap}" y1="278" x2="${lastX}" y2="278" stroke="#34d399" stroke-width="2" class="plant-flow-wire flow-forward" marker-end="url(#arrow-green)" />
+          <g id="stage-u2a" class="stage-group" onclick="selectStage('u2a')">
+            <rect class="stage-box" x="${lastX}" y="196" width="96" height="162" rx="8" fill="#0f172a" stroke="#fb7185" stroke-width="1.6" />
+            <text x="${lastX + 48}" y="214" text-anchor="middle" fill="#fb7185" font-family="JetBrains Mono" font-size="10.5" font-weight="700">Output Amp</text>
+            <text x="${lastX + 48}" y="226" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="8.5">Rf=${rGainK.toFixed(1)}k</text>
+            <polygon points="${lastX + 26},264 ${lastX + 26},306 ${lastX + 72},285" fill="#1e293b" stroke="#fb7185" stroke-width="1.6" />
+            <text x="${lastX + 32}" y="277" fill="#f87171" font-family="JetBrains Mono" font-size="9.5" font-weight="700">-</text>
+            <text x="${lastX + 32}" y="299" fill="#34d399" font-family="JetBrains Mono" font-size="9.5" font-weight="700">+</text>
+            <text x="${lastX + 48}" y="344" text-anchor="middle" fill="#fb7185" font-family="JetBrains Mono" font-size="8.5">y(t) Out</text>
+          </g>
+          <line x1="${lastX + 96}" y1="278" x2="1178" y2="278" stroke="#fb7185" stroke-width="2.2" class="plant-flow-wire flow-forward" />
+        `;
+      } else {
+        // General State-Space / Tow-Thomas Biquad + Integrator Analog Block
+        html += `
+          <g id="stage-plant_gen" class="stage-group" onclick="selectStage('plant_gen')">
+            <rect class="stage-box" x="688" y="160" width="360" height="235" rx="10" fill="#0f172a" stroke="#34d399" stroke-width="1.8" />
+            <text x="868" y="186" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="12" font-weight="700">
+              CONTROLLABLE CANONICAL ANALOG PLANT (ORDER ${order})
+            </text>
+            <text x="868" y="205" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="9.5">
+              State-Space Integrator Chain: dx/dt = A·x + B·u,  y = C·x + D·u
+            </text>
+
+            <!-- Transfer Function Box Inside Plant -->
+            <rect x="708" y="222" width="320" height="68" rx="6" fill="#080d1a" stroke="#1e293b" stroke-width="1.3" />
+            <text x="868" y="246" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="10.5" font-weight="600">
+              N(s) = ${numStr}
+            </text>
+            <line x1="728" y1="256" x2="1008" y2="256" stroke="#34d399" stroke-width="1.2" />
+            <text x="868" y="274" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="10.5" font-weight="600">
+              D(s) = ${denStr}
+            </text>
+
+            <!-- Active Op-Amp Integrator Bank Representation -->
+            <g transform="translate(724, 308)">
+              <rect x="0" y="0" width="84" height="58" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2" />
+              <text x="42" y="22" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="9.5" font-weight="700">∫ Stage 1</text>
+              <text x="42" y="40" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">R=10k, C=100n</text>
+
+              <line x1="84" y1="29" x2="102" y2="29" stroke="#34d399" stroke-width="1.8" class="plant-flow-wire flow-forward" marker-end="url(#arrow-green)" />
+
+              <rect x="104" y="0" width="84" height="58" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2" />
+              <text x="146" y="22" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="9.5" font-weight="700">∫ Stage ${order}</text>
+              <text x="146" y="40" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">State x_${order}(t)</text>
+
+              <line x1="188" y1="29" x2="206" y2="29" stroke="#34d399" stroke-width="1.8" class="plant-flow-wire flow-forward" marker-end="url(#arrow-green)" />
+
+              <rect x="208" y="0" width="80" height="58" rx="6" fill="#1e293b" stroke="#fb7185" stroke-width="1.2" />
+              <text x="248" y="22" text-anchor="middle" fill="#fb7185" font-family="JetBrains Mono" font-size="9.5" font-weight="700">C·x Sum</text>
+              <text x="248" y="40" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">Output y(t)</text>
+            </g>
+          </g>
+          <line x1="1048" y1="278" x2="1178" y2="278" stroke="#fb7185" stroke-width="2.4" class="plant-flow-wire flow-forward" />
+        `;
+      }
+
+      container.innerHTML = html;
+      updateCurrentAnimations();
+    }
+
+    // =========================================================================
+    // STAGE INSPECTOR CARD UPDATER
+    // =========================================================================
+    function selectStage(key) {
+      state.selectedStage = key;
+      document.querySelectorAll('.stage-group').forEach(el => el.classList.remove('selected'));
+      const activeEl = document.getElementById(`stage-${key}`);
+      if (activeEl) activeEl.classList.add('selected');
+      renderInspector();
+    }
+
+    function renderInspector() {
+      const comp = getAnalogComponents();
+      const key = state.selectedStage;
+
+      const map = {
+        ref: {
+          badge: 'V_ref Source',
+          badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+          title: `Reference Step Voltage Generator (${state.vRef.toFixed(2)} V)`,
+          tf: `V_ref(s) = ${state.vRef.toFixed(2)} / s`,
+          pins: [
+            `• Step Amplitude: 0.00 V → ${state.vRef.toFixed(2)} V at t = 0 ms`,
+            '• Series Input Resistor: 10.0 kΩ connected to U2:B Pin 6 (-)',
+            `• Source Current: I_ref = V_ref / 10k = ${(state.vRef / 10).toFixed(2)} mA into virtual ground`
+          ],
+          desc: 'Provides the desired setpoint command. Current flows from the reference source through a 10 kΩ precision resistor into the inverting summing node of U2:B.'
+        },
+        u2b: {
+          badge: 'U2:B (Error)',
+          badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+          title: 'Error Inverting Summing Amplifier — TL074 (Pins 5, 6, 7)',
+          tf: 'V_err(s) = -(V_ref(s) - Y(s)) = -E(s)',
+          pins: [
+            '• Pin 6 (-): Sums 10 kΩ from V_ref and 10 kΩ from inverted feedback -y(t)',
+            '• Pin 5 (+): Connected to GND via 10 kΩ bias-compensation resistor',
+            '• Pin 7 (OUT): Drives P (U2:C), I (U2:D), and D (U3:A) parallel branches'
+          ],
+          desc: 'Computes the closed-loop tracking error e(t) = r(t) - y(t). Kirchhoff’s Current Law at Pin 6 enforces I_ref + I_fb + I_f = 0.'
+        },
+        u2c: {
+          badge: 'U2:C (P-Stage)',
+          badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+          title: 'Proportional Amplifier Stage — TL074 (Pins 8, 9, 10)',
+          tf: comp.hasP ? `V_P(s)/V_err(s) = -${formatResistor(comp.rpOhm)} / 10k = -${comp.kpEff.toFixed(2)}` : 'Stage Bypassed in Current Mode',
+          pins: [
+            `• Pin 9 (-): 10 kΩ input from U2:B Pin 7 + Rp = ${formatResistor(comp.rpOhm)} from Pin 8`,
+            '• Pin 10 (+): Connected to GND via 10 kΩ resistor',
+            `• Pin 8 (OUT): Feeds 10 kΩ summing resistor at U1:A Pin 2`
+          ],
+          desc: 'Generates an instantaneous output proportional to error. In an independent parallel PID, changing Rp adjusts Kp without affecting Ki or Kd.'
+        },
+        u2d: {
+          badge: 'U2:D (I-Stage)',
+          badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+          title: 'Integral Controller Stage — TL074 (Pins 12, 13, 14)',
+          tf: comp.hasI ? `V_I(s)/V_err(s) = -1 / (${formatResistor(comp.riOhm)} · 100nF · s) = -${comp.kiEff.toFixed(1)} / s` : 'Stage Bypassed in Current Mode',
+          pins: [
+            `• Pin 13 (-): Ri = ${formatResistor(comp.riOhm)} from U2:B Pin 7 + Ci = 100 nF from Pin 14`,
+            '• Pin 12 (+): Connected to GND via 10 kΩ resistor',
+            '• Pin 14 (OUT): Feeds 10 kΩ summing resistor at U1:A Pin 2'
+          ],
+          desc: 'Integrates error current I_in = V_err / Ri onto feedback capacitor Ci = 100 nF, driving steady-state error to zero.'
+        },
+        u3a: {
+          badge: 'U3:A (D-Stage)',
+          badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+          title: 'Band-Limited Derivative Stage — TL074 (Pins 1, 2, 3)',
+          tf: comp.hasD ? `V_D(s)/V_err(s) = -(${comp.kdEff.toFixed(4)}·s) / (${formatNumberSci(comp.tauF)}·s + 1)` : 'Stage Bypassed in Current Mode',
+          pins: [
+            `• Input Series Network: Rf_d = ${formatResistor(comp.rfdOhm)} in series with Cd = 100 nF`,
+            `• Feedback Resistor: Rd = ${formatResistor(comp.rdOhm)} between Pin 1 and Pin 2`,
+            '• Pin 1 (OUT): Feeds 10 kΩ summing resistor at U1:A Pin 2'
+          ],
+          desc: `Differentiates the rate of change of error while limiting high-frequency gain via filter pole N = ${state.nFilter} (τ_f = Rd·Cd / N).`
+        },
+        u1a: {
+          badge: 'U1:A (Summer)',
+          badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+          title: 'Control Effort Summing Amplifier — TL074 (Pins 1, 2, 3)',
+          tf: 'u(s) = -(V_P(s) + V_I(s) + V_D(s)) = +C(s)·E(s)',
+          pins: [
+            '• Pin 2 (-): Sums active P, I, and D branch outputs via matched 10 kΩ resistors',
+            '• Pin 3 (+): Connected to GND via 10 kΩ resistor',
+            '• Pin 1 (OUT): 10 kΩ feedback to Pin 2; delivers control voltage u(t) to Plant G(s)'
+          ],
+          desc: 'Recombines all active parallel PID currents and restores non-inverting polarity before driving the plant.'
+        }
+      };
+
+      const info = map[key] || {
+        badge: 'Plant Stage',
+        badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        title: `Analog Plant Realization — G(s) = (${formatPolyHTML(state.num)}) / (${formatPolyHTML(state.den)})`,
+        tf: `Order ${state.den.length - 1} Controllable Canonical / Cascaded Op-Amp Network`,
+        pins: [
+          '• Input: Driven by Control Effort u(t) from U1:A Pin 1',
+          '• Internal States: Realized using precision 10 kΩ resistors & 100 nF NPO/C0G capacitors',
+          '• Output: Measured plant output y(t) fed back via 10 kΩ resistor to U2:B'
+        ],
+        desc: 'Models the physical dynamic system G(s) in continuous time using active RC integrator/lag blocks.'
+      };
+
+      const badge = document.getElementById('insp-badge');
+      badge.textContent = info.badge;
+      badge.className = `px-2 py-0.5 rounded text-xs font-mono font-semibold border ${info.badgeClass}`;
+      document.getElementById('insp-title').textContent = info.title;
+      document.getElementById('insp-tf').textContent = info.tf;
+      document.getElementById('insp-pins').innerHTML = info.pins.map(p => `<li>${p}</li>`).join('');
+      document.getElementById('insp-desc').textContent = info.desc;
+    }
+
+    // =========================================================================
+    // CONTROLLABLE CANONICAL STATE-SPACE RK4 CLOSED-LOOP SIMULATOR
+    // =========================================================================
+    // Converts arbitrary rational G(s) = N(s)/D(s) into state-space:
+    //   dx/dt = A*x + B*u
+    //   y     = C*x + D_ff*u
+    // And couples it with parallel filtered PID controller:
+    //   u = kp*e + ki*xi + kd * ((e - xd)/tauF)
+    //   dxi/dt = e
+    //   dxd/dt = (e - xd)/tauF
+    function buildStateSpace(numIn, denIn) {
+      const n = denIn.length - 1;
+      const a0 = denIn[0];
+      // Normalize denominator so leading coefficient is 1
+      const a = denIn.map(v => v / a0); // [1, a_{n-1}, ..., a_1, a_0_const]
+
+      // Pad numerator to length n + 1
+      const bPad = new Array(n + 1).fill(0);
+      const offset = (n + 1) - numIn.length;
+      for (let i = 0; i < numIn.length; i++) {
+        bPad[offset + i] = numIn[i] / a0;
+      }
+
+      const dFeed = bPad[0];
+      // Controllable canonical C vector: c_i = b_{n-i} - a_{n-i} * dFeed
+      // State ordering: x[0] = x1, x[1] = dx1/dt, ..., x[n-1] = x1^(n-1)
+      // dx[0]/dt = x[1]
+      // ...
+      // dx[n-1]/dt = -a[n]*x[0] - a[n-1]*x[1] - ... - a[1]*x[n-1] + u
+      // y = sum_{i=0}^{n-1} (bPad[n - i] - a[n - i] * dFeed) * x[i] + dFeed * u
+      const cVec = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) {
+        cVec[i] = bPad[n - i] - a[n - i] * dFeed;
+      }
+      return { n, a, cVec, dFeed };
+    }
+
+    function simulateSingleController(ss, kp, ki, kd, tauF, vRef, tMaxSec) {
+      const { n, a, cVec, dFeed } = ss;
+      // Adaptive step size for stiff or fast dynamics (4000 RK4 steps)
+      const numSteps = 3000;
+      const dt = tMaxSec / numSteps;
+      const sampleStride = Math.max(1, Math.floor(numSteps / 500));
+
+      // State vector: [x_0, ..., x_{n-1}, x_int, x_der]
+      const st = new Array(n + 2).fill(0);
+      const trace = [];
+
+      function evalOutput(sVec) {
+        let cx = 0;
+        for (let i = 0; i < n; i++) cx += cVec[i] * sVec[i];
+        // Solve algebraic loop if dFeed != 0: y = cx + dFeed * u(y)
+        if (Math.abs(dFeed) < 1e-14) return cx;
+        const effGain = kp + (kd > 0 && tauF > 0 ? kd / tauF : 0);
+        const uZeroY = kp * vRef + ki * sVec[n] + (kd > 0 && tauF > 0 ? (kd / tauF) * (vRef - sVec[n + 1]) : 0);
+        return (cx + dFeed * uZeroY) / (1 + dFeed * effGain);
+      }
+
+      function computeDerivs(sVec) {
+        const y = evalOutput(sVec);
+        const err = vRef - y;
+        const dTerm = (kd > 0 && tauF > 0) ? (kd / tauF) * (err - sVec[n + 1]) : 0;
+        let u = kp * err + ki * sVec[n] + dTerm;
+
+        // TL074 realistic +/- 14V op-amp supply saturation
+        if (u > 14.0) u = 14.0;
+        if (u < -14.0) u = -14.0;
+
+        const ds = new Array(n + 2).fill(0);
+        if (n > 0) {
+          for (let i = 0; i < n - 1; i++) {
+            ds[i] = sVec[i + 1];
+          }
+          let lastDx = u;
+          for (let i = 0; i < n; i++) {
+            lastDx -= a[n - i] * sVec[i];
+          }
+          ds[n - 1] = lastDx;
+        }
+        ds[n] = ki > 0 ? err : 0;
+        ds[n + 1] = (kd > 0 && tauF > 0) ? (err - sVec[n + 1]) / tauF : 0;
+        return { ds, y };
+      }
+
+      for (let step = 0; step <= numSteps; step++) {
+        const t = step * dt;
+        const { ds: k1, y } = computeDerivs(st);
+        if (step % sampleStride === 0) {
+          trace.push({ t, y: isFinite(y) ? y : 0 });
+        }
+
+        const s2 = st.map((v, i) => v + 0.5 * dt * k1[i]);
+        const k2 = computeDerivs(s2).ds;
+
+        const s3 = st.map((v, i) => v + 0.5 * dt * k2[i]);
+        const k3 = computeDerivs(s3).ds;
+
+        const s4 = st.map((v, i) => v + dt * k3[i]);
+        const k4 = computeDerivs(s4).ds;
+
+        for (let i = 0; i < st.length; i++) {
+          st[i] += (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+          // Guard against numerical blowup for unstable user-entered plants
+          if (!isFinite(st[i]) || Math.abs(st[i]) > 1e5) {
+            st[i] = Math.sign(st[i] || 1) * 1e5;
+          }
+        }
+      }
+      return trace;
+    }
+
+    function runSimulation() {
+      const ss = buildStateSpace(state.num, state.den);
+      const comp = getAnalogComponents();
+      const tMaxSec = state.tMaxMs / 1000;
+      const tauF = comp.tauF > 0 ? comp.tauF : (state.kd > 0 ? state.kd / (Math.max(1, state.kp) * state.nFilter) : 0.0001);
+
+      // 1. Active Selected Controller Output y(t)
+      const mainTrace = simulateSingleController(ss, comp.kpEff, comp.kiEff, comp.kdEff, tauF, state.vRef, tMaxSec);
+
+      // 2. P-Only Closed-Loop Output (using user's Kp)
+      const pOnlyTrace = simulateSingleController(ss, state.kp, 0, 0, tauF, state.vRef, tMaxSec);
+
+      // 3. I-Only Closed-Loop Output (using user's Ki)
+      const iOnlyTrace = simulateSingleController(ss, 0, state.ki, 0, tauF, state.vRef, tMaxSec);
+
+      // 4. D-Only Closed-Loop Output (using user's Kd)
+      const dOnlyTrace = simulateSingleController(ss, 0, 0, state.kd, tauF, state.vRef, tMaxSec);
+
+      state.simTraces = {
+        main: mainTrace,
+        pOnly: pOnlyTrace,
+        iOnly: iOnlyTrace,
+        dOnly: dOnlyTrace
+      };
+
+      updateStepMetrics(mainTrace, state.vRef);
+      drawScope();
+    }
+
+    function updateStepMetrics(trace, target) {
+      if (!trace.length) return;
+      let peak = -Infinity;
+      let t10 = null;
+      let t90 = null;
+      for (const pt of trace) {
+        if (pt.y > peak) peak = pt.y;
+        if (t10 === null && pt.y >= 0.1 * target) t10 = pt.t;
+        if (t90 === null && pt.y >= 0.9 * target) t90 = pt.t;
+      }
+
+      // Settling time (last time outside +/- 2% band)
+      const band = 0.02 * Math.abs(target);
+      let tSettle = trace[trace.length - 1].t;
+      for (let i = trace.length - 1; i >= 0; i--) {
+        if (Math.abs(trace[i].y - target) > band) {
+          tSettle = trace[Math.min(trace.length - 1, i + 1)].t;
+          break;
+        }
+        if (i === 0) tSettle = 0;
+      }
+
+      const overshoot = Math.max(0, ((peak - target) / target) * 100);
+      const riseMs = (t10 !== null && t90 !== null) ? (t90 - t10) * 1000 : 0;
+      const finalY = trace[trace.length - 1].y;
+      const essPct = Math.abs((target - finalY) / target) * 100;
+
+      document.getElementById('metric-os').textContent = `${overshoot.toFixed(1)}%`;
+      document.getElementById('metric-tr').textContent = `${riseMs.toFixed(2)} ms`;
+      document.getElementById('metric-ts').textContent = `${(tSettle * 1000).toFixed(1)} ms`;
+      document.getElementById('metric-ess').textContent = `${essPct.toFixed(2)}%`;
+    }
+
+    // =========================================================================
+    // OSCILLOSCOPE RENDERER (Solid Ref & Output + Dashed P/I/D-Only Traces)
+    // =========================================================================
+    function resizeAndDrawScope() {
+      const container = document.getElementById('scope-container');
+      const canvas = document.getElementById('scope-canvas');
+      if (!container || !canvas) return;
+      const rect = container.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      drawScope();
+    }
+
+    function drawScope() {
+      const container = document.getElementById('scope-container');
+      const canvas = document.getElementById('scope-canvas');
+      if (!container || !canvas) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      const ctx = canvas.getContext('2d');
+
+      ctx.clearRect(0, 0, w, h);
+
+      const padLeft = 42;
+      const padRight = 14;
+      const padTop = 16;
+      const padBottom = 24;
+      const plotW = w - padLeft - padRight;
+      const plotH = h - padTop - padBottom;
+
+      const tMax = state.tMaxMs / 1000;
+      const showRef = document.getElementById('show-ref').checked;
+      const showMain = document.getElementById('show-main').checked;
+      const showP = document.getElementById('show-p-only').checked;
+      const showI = document.getElementById('show-i-only').checked;
+      const showD = document.getElementById('show-d-only').checked;
+
+      // Auto-compute Y-axis range across visible traces
+      let yMin = Math.min(0, -0.2 * state.vRef);
+      let yMax = state.vRef * 1.45;
+      const considerTrace = (tr, active) => {
+        if (!active || !tr) return;
+        for (const pt of tr) {
+          if (isFinite(pt.y)) {
+            const clamped = Math.max(-state.vRef * 3, Math.min(state.vRef * 4, pt.y));
+            if (clamped < yMin) yMin = clamped;
+            if (clamped > yMax) yMax = clamped;
+          }
+        }
+      };
+      considerTrace(state.simTraces.main, showMain);
+      considerTrace(state.simTraces.pOnly, showP);
+      considerTrace(state.simTraces.iOnly, showI);
+      considerTrace(state.simTraces.dOnly, showD);
+
+      const ySpan = Math.max(0.5, yMax - yMin);
+      const mapX = (t) => padLeft + (t / tMax) * plotW;
+      const mapY = (y) => padTop + plotH - ((y - yMin) / ySpan) * plotH;
+
+      // Grid & Axes
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#64748b';
+
+      const yTicks = 4;
+      for (let i = 0; i <= yTicks; i++) {
+        const val = yMin + (i / yTicks) * ySpan;
+        const py = mapY(val);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, py);
+        ctx.lineTo(w - padRight, py);
+        ctx.stroke();
+        ctx.fillText(`${val.toFixed(1)}V`, 4, py + 3);
+      }
+
+      const xTicks = 5;
+      for (let i = 0; i <= xTicks; i++) {
+        const ms = (i / xTicks) * state.tMaxMs;
+        const px = mapX(ms / 1000);
+        ctx.beginPath();
+        ctx.moveTo(px, padTop);
+        ctx.lineTo(px, h - padBottom);
+        ctx.stroke();
+        ctx.fillText(`${ms.toFixed(0)}ms`, px - 12, h - 7);
+      }
+
+      // Helper to plot a trace
+      function plotTrace(trace, color, width, dashPattern) {
+        if (!trace || trace.length === 0) return;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.setLineDash(dashPattern);
+        ctx.beginPath();
+        trace.forEach((pt, idx) => {
+          const px = mapX(pt.t);
+          const py = mapY(Math.max(yMin, Math.min(yMax, pt.y)));
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 1. Reference Input (SOLID line)
+      if (showRef) {
+        ctx.save();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(mapX(0), mapY(0));
+        ctx.lineTo(mapX(0), mapY(state.vRef));
+        ctx.lineTo(mapX(tMax), mapY(state.vRef));
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. P-Only, I-Only, D-Only Outputs (DASHED lines)
+      if (showP) plotTrace(state.simTraces.pOnly, '#38bdf8', 1.7, [6, 4]);
+      if (showI) plotTrace(state.simTraces.iOnly, '#fbbf24', 1.7, [5, 4]);
+      if (showD) plotTrace(state.simTraces.dOnly, '#a78bfa', 1.7, [3, 3]);
+
+      // 3. Active Closed-Loop Controller Output y(t) (SOLID vibrant emerald line)
+      if (showMain) plotTrace(state.simTraces.main, '#34d399', 2.6, []);
+    }
+
+    // =========================================================================
+    // BILL OF MATERIALS & TABS
+    // =========================================================================
+    function renderBomGrid() {
+      const comp = getAnalogComponents();
+      const grid = document.getElementById('bom-grid');
+      if (!grid) return;
+
+      grid.innerHTML = `
+        <div class="p-4 rounded-lg bg-slate-900/90 border border-slate-800 space-y-2">
+          <div class="font-bold text-sky-400">CONTROLLER OP-AMP STAGES (TL074 × 2)</div>
+          <ul class="space-y-1.5 text-slate-300 leading-relaxed">
+            <li>• <span class="text-slate-100">U2:B (Error Summer):</span> R_ref = 10.0 kΩ, R_fb = 10.0 kΩ, R_f = 10.0 kΩ</li>
+            <li>• <span class="text-sky-300">U2:C (P-Stage):</span> R_in = 10.0 kΩ, <span class="font-bold">Rₚ = ${formatResistor(comp.rpOhm)}</span> (${comp.hasP ? 'Active' : 'Bypassed'})</li>
+            <li>• <span class="text-amber-300">U2:D (I-Stage):</span> <span class="font-bold">Rᵢ = ${formatResistor(comp.riOhm)}</span>, Cᵢ = 100 nF (${comp.hasI ? 'Active' : 'Bypassed'})</li>
+            <li>• <span class="text-violet-300">U3:A (D-Stage):</span> <span class="font-bold">R_d = ${formatResistor(comp.rdOhm)}</span>, R_fd = ${formatResistor(comp.rfdOhm)}, C_d = 100 nF (${comp.hasD ? 'Active' : 'Bypassed'})</li>
+            <li>• <span class="text-emerald-300">U1:A (Output Summer):</span> Matched 10.0 kΩ summing &amp; feedback resistors</li>
+          </ul>
+        </div>
+        <div class="p-4 rounded-lg bg-slate-900/90 border border-slate-800 space-y-2">
+          <div class="font-bold text-emerald-400">PLANT G(s) &amp; POWER SUPPLY SPECS</div>
+          <ul class="space-y-1.5 text-slate-300 leading-relaxed">
+            <li>• <span class="text-slate-100">Plant Transfer Function:</span> (${formatPolyHTML(state.num)}) / (${formatPolyHTML(state.den)})</li>
+            <li>• <span class="text-slate-100">System Order:</span> ${state.den.length - 1} (Controllable Canonical / Cascaded RC)</li>
+            <li>• <span class="text-slate-100">Reference Step Input:</span> 0 V → ${state.vRef.toFixed(2)} V</li>
+            <li>• <span class="text-slate-100">Op-Amp Supply Rails:</span> V+ = +15 V (Pin 4), V- = -15 V (Pin 11) with 100 nF decoupling caps</li>
+          </ul>
+        </div>
+      `;
+    }
+
+    function switchTab(tab) {
+      const schem = document.getElementById('view-schematic');
+      const bom = document.getElementById('view-bom');
+      const b1 = document.getElementById('tab-schematic');
+      const b2 = document.getElementById('tab-bom');
+
+      if (tab === 'schematic') {
+        schem.classList.remove('hidden');
+        bom.classList.add('hidden');
+        b1.className = 'px-3 py-1.5 rounded-md text-xs font-medium transition bg-sky-500/20 text-sky-300 border border-sky-500/30';
+        b2.className = 'px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+        resizeAndDrawScope();
+      } else {
+        schem.classList.add('hidden');
+        bom.classList.remove('hidden');
+        b2.className = 'px-3 py-1.5 rounded-md text-xs font-medium transition bg-sky-500/20 text-sky-300 border border-sky-500/30';
+        b1.className = 'px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+        renderBomGrid();
+      }
+    }
+
+    function copyBomSummary() {
+      const comp = getAnalogComponents();
+      const text = [
+        `PID ANALOG CIRCUIT SUMMARY (${state.ctrlType} Mode)`,
+        `Plant G(s) = (${formatPolyHTML(state.num)}) / (${formatPolyHTML(state.den)})`,
+        `Controller C(s): ${document.getElementById('formatted-cs').textContent}`,
+        `P-Branch (U2:C): Rin = 10k, Rp = ${formatResistor(comp.rpOhm)}`,
+        `I-Branch (U2:D): Ri = ${formatResistor(comp.riOhm)}, Ci = 100 nF`,
+        `D-Branch (U3:A): Rd = ${formatResistor(comp.rdOhm)}, Rf_d = ${formatResistor(comp.rfdOhm)}, Cd = 100 nF`
+      ].join('\n');
+
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        const btn = document.getElementById('btn-copy-bom');
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy Netlist & Values'; }, 1800);
+      } catch (e) {
+        console.error(e);
+      }
+      document.body.removeChild(ta);
+    }
+
+    function resetDefaults() {
+      document.getElementById('plant-preset').value = 'lag3';
+      applyPlantPreset();
+      setControllerType('PID');
+    }
+
+    window.addEventListener('resize', resizeAndDrawScope);
+    window.addEventListener('load', () => {
+      parseAndApplyPlant(false);
+      setControllerType('PID');
+      selectStage('u2c');
+      resizeAndDrawScope();
+    });
+  </script>
+</body>
+</html>
