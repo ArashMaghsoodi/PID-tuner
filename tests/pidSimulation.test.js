@@ -17,6 +17,24 @@ test('parses coefficient lists and symbolic polynomials', () => {
   assert.deepEqual(parsePolynomialInput('2s^2 - 3s + 1'), [2, -3, 1]);
 });
 
+test('accepts coefficient lists and polynomial expressions for both transfer-function fields', () => {
+  assert.deepEqual(
+    parseTransferFunction('1, 2, 3', '1, 2, 3'),
+    { num: [1, 2, 3], den: [1, 2, 3] }
+  );
+  assert.deepEqual(
+    parseTransferFunction('s^2 + 3s - 1', 's^3 + 2s^2 - 4'),
+    { num: [1, 3, -1], den: [1, 2, 0, -4] }
+  );
+});
+
+test('expands a parenthesized polynomial raised to an integer power', () => {
+  assert.deepEqual(
+    parseTransferFunction('1', '(0.001s + 1)^3'),
+    { num: [1], den: [1e-9, 3e-6, 0.003, 1] }
+  );
+});
+
 test('rejects empty and identically zero polynomials', () => {
   assert.throws(() => parsePolynomialInput('  '), /cannot be empty/i);
   assert.throws(() => parsePolynomialInput('0, 0'), /identically zero/i);

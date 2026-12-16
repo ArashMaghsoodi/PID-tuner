@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import { ControllerTransferMath, MathText, TransferFunctionMath } from './MathFormula.jsx';
 
 const controllerTypes = ['P', 'I', 'PI', 'PD', 'PID'];
 
 export default function ConfigurationPanel({ simulator }) {
   const {
     state, plantPreset, numInput, denInput, plantError, components,
-    formattedGs, controllerSummary, setNumInput, setDenInput,
+    controllerSummary, setNumInput, setDenInput,
     applyPlant, applyPlantPreset, setControllerType, setSimulationParameter,
     autoScaleWindow
   } = simulator;
@@ -33,7 +34,7 @@ export default function ConfigurationPanel({ simulator }) {
 
   return (
     <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <div className="lg:col-span-6 min-w-0 rounded-xl border border-slate-800 bg-slate-925 p-4 shadow-xl flex flex-col justify-between gap-3">
+      <div className="lg:col-span-6 min-w-0 rounded-xl border border-slate-800 bg-slate-925 p-4 shadow-xl flex flex-col justify-start gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
@@ -51,30 +52,37 @@ export default function ConfigurationPanel({ simulator }) {
             </select>
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-          <div className="sm:col-span-5">
-            <label htmlFor="input-num" className="block text-[11px] font-mono text-slate-400 mb-1">Numerator N(s) <span className="text-slate-500">(coeff or poly)</span></label>
-            <input id="input-num" type="text" value={numInput} onChange={event => setNumInput(event.target.value)} placeholder="e.g. 1 or 2s + 5" className="w-full bg-slate-900 border border-slate-700 focus:border-emerald-400 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-300 focus:outline-none" />
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="w-full min-w-0 sm:min-w-[12.5rem] sm:flex-1">
+            <label htmlFor="input-num" className="block text-[11px] font-mono text-slate-400 mb-1 sm:whitespace-nowrap">Numerator N(s) <span className="text-slate-500">(coeff or poly)</span></label>
+            <input id="input-num" type="text" value={numInput} onChange={event => setNumInput(event.target.value)} placeholder="e.g. 1, 2, 3 or s^2 + 3s - 1" className="w-full bg-slate-900 border border-slate-700 focus:border-emerald-400 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-300 focus:outline-none" />
           </div>
-          <div className="sm:col-span-5">
-            <label htmlFor="input-den" className="block text-[11px] font-mono text-slate-400 mb-1">Denominator D(s) <span className="text-slate-500">(high → low)</span></label>
-            <input id="input-den" type="text" value={denInput} onChange={event => setDenInput(event.target.value)} placeholder="e.g. 1e-9, 3e-6, 0.003, 1" className="w-full bg-slate-900 border border-slate-700 focus:border-emerald-400 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-100 focus:outline-none" />
+          <div className="w-full min-w-0 sm:min-w-[12.5rem] sm:flex-[1.5]">
+            <label htmlFor="input-den" className="block text-[11px] font-mono text-slate-400 mb-1 sm:whitespace-nowrap">Denominator D(s) <span className="text-slate-500">(high → low)</span></label>
+            <input id="input-den" type="text" value={denInput} onChange={event => setDenInput(event.target.value)} placeholder="e.g. 1, 2, 3 or s^2 + 3s - 1" className="w-full bg-slate-900 border border-slate-700 focus:border-emerald-400 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-100 focus:outline-none" />
           </div>
-          <div className="sm:col-span-2">
-            <button type="button" onClick={applyPlant} className="w-full py-1.5 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-mono font-semibold transition">
+          <div className="w-full sm:ml-auto sm:w-auto">
+            <button type="button" onClick={applyPlant} className="w-full sm:w-fit whitespace-nowrap py-1.5 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-mono font-semibold transition">
               Apply G(s)
             </button>
           </div>
         </div>
         {plantError && <p role="alert" className="text-xs font-mono text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-1.5">⚠ {plantError}</p>}
-        <div className="rounded-lg bg-slate-950/90 border border-slate-800/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-mono text-slate-400">Active G(s):</span>
-          <div id="formatted-gs" className="text-xs sm:text-sm font-mono text-emerald-300 font-semibold overflow-x-auto">{formattedGs}</div>
-          <span id="plant-order-badge" className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">Order: {state.den.length - 1}</span>
+        <div className="rounded-lg bg-slate-950/90 border border-slate-800/90 px-3 py-2">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span className="text-xs font-medium text-slate-300">Active plant function</span>
+            <span id="plant-order-badge" className="shrink-0 text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">Order {state.den.length - 1}</span>
+          </div>
+          <TransferFunctionMath
+            id="formatted-gs"
+            numerator={state.num}
+            denominator={state.den}
+            className="text-emerald-300"
+          />
         </div>
       </div>
 
-      <div className="lg:col-span-6 min-w-0 rounded-xl border border-slate-800 bg-slate-925 p-4 shadow-xl flex flex-col justify-between gap-3">
+      <div className="lg:col-span-6 min-w-0 rounded-xl border border-slate-800 bg-slate-925 p-4 shadow-xl flex flex-col justify-start gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-sky-400" />
@@ -89,15 +97,19 @@ export default function ConfigurationPanel({ simulator }) {
           </div>
         </div>
         <div className="rounded-lg bg-slate-950 border border-sky-500/25 p-3 flex flex-col gap-1.5">
-          <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-300">
             <span>Parallel Controller Transfer Function C(s):</span>
-            <span className="text-sky-400">Active Branches: {controllerSummary.activeBranches.join(' + ') || 'None'}</span>
+            <span className="font-mono text-sky-300">Active branches: {controllerSummary.activeBranches.join(' + ') || 'None'}</span>
           </div>
-          <div id="formatted-cs" className="text-xs sm:text-sm font-mono font-bold text-sky-300 overflow-x-auto">{controllerSummary.expression}</div>
+          <ControllerTransferMath
+            id="formatted-cs"
+            components={components}
+            className="text-sky-200"
+          />
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
           <label className="bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1">
-            <span className="text-slate-400">Step V_ref:</span>
+            <span className="text-slate-400"><MathText>Step V_ref:</MathText></span>
             <input id="input-vref" type="number" step="0.5" min="0.5" max="10" value={parameterDrafts.vRef} onChange={event => updateParameterDraft('vRef', event.target.value)} onBlur={() => commitParameter('vRef')} className="w-14 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right text-slate-100 focus:outline-none focus:border-sky-400" />
           </label>
           <label className="bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1">

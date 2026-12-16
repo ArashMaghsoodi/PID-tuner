@@ -15,6 +15,7 @@ PID-Tuner lets you configure a plant transfer function, tune P, I, PI, PD, or PI
 - Overshoot, rise-time, settling-time, and steady-state error measurements
 - State-space closed-loop simulation using fourth-order Runge-Kutta integration
 - TL074 op-amp circuit visualization with `±15 V` rails
+- Dedicated plant-output monitor block styled to match the reference input
 - Animated current-flow direction for transient, overshoot, and steady-state conditions
 - Clickable schematic stages with pinouts, component formulas, and node descriptions
 - Automatic component calculations for feedback resistors and filter values
@@ -48,6 +49,10 @@ npm run build
 
 The production bundle is written to `dist/`.
 
+### Schematic component showcase
+
+Run `npm run dev`, then open `http://localhost:5173/tests/schematics-showcase.html` to compare all SVG stage blocks in a grid. This development-only page is not included in the production build.
+
 ## GitHub Pages Deployment
 
 Pushes to `main` build and deploy the site through GitHub Actions. In **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
@@ -76,7 +81,9 @@ The controller is modeled as an independent parallel analog topology using TL074
 - Integral branch: inverting integrator with gain `Ki = 1 / (Ri * Ci)`
 - Derivative branch: filtered derivative stage with gain `Kd`
 - Summing stage: combines P, I, and D branch outputs
-- Plant realization: dynamically represented as a controllable-canonical state-space model
+- Output-feedback stage: mirrored U2:B unity-gain inverter returns the plant output to U1:A
+- Output monitor: `Y_out` displays the measured plant response at the feedback tap
+- Plant schematic: transfer function with per-pole and per-zero RC sections; complex-conjugate roots are identified as second-order sections
 
 The default hardware assumptions include:
 

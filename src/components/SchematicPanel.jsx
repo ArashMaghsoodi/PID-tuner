@@ -2,9 +2,8 @@ import { useState } from 'react';
 import StageInspector from './StageInspector.jsx';
 import SchematicSvg from './schematic/SchematicSvg.jsx';
 
-export default function SchematicPanel({ state, components, controllerSummary }) {
-  const [selectedStage, setSelectedStage] = useState('u2c');
-  const [phase, setPhase] = useState('transient');
+export default function SchematicPanel({ state, components }) {
+  const [selectedStage, setSelectedStage] = useState('u1b');
   const [flowEnabled, setFlowEnabled] = useState(true);
 
   function handleSchematicClick(event) {
@@ -32,14 +31,6 @@ export default function SchematicPanel({ state, components, controllerSummary })
             <span className="flex items-center gap-1.5 text-rose-400"><span className="w-2.5 h-2.5 rounded-full bg-rose-400" />Feedback</span>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <label htmlFor="current-phase-mode" className="flex items-center gap-1.5 font-mono text-[11px] text-slate-300 bg-slate-950 px-2 py-1 rounded border border-slate-800">
-              <span>Phase:</span>
-              <select id="current-phase-mode" value={phase} onChange={event => setPhase(event.target.value)} className="max-w-[160px] bg-transparent text-sky-300 focus:outline-none cursor-pointer">
-                <option value="transient">Transient Step (+e → +u)</option>
-                <option value="overshoot">Overshoot Braking (-e → -u)</option>
-                <option value="steady">Steady-State Hold (e ≈ 0)</option>
-              </select>
-            </label>
             <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
               <input type="checkbox" checked={flowEnabled} onChange={event => setFlowEnabled(event.target.checked)} className="rounded border-slate-700 bg-slate-800 text-sky-500 focus:ring-0" />
               <span>Animate Current</span>
@@ -50,8 +41,7 @@ export default function SchematicPanel({ state, components, controllerSummary })
           <SchematicSvg
             state={state}
             components={components}
-            controllerSummary={controllerSummary}
-            phase={phase}
+            phase="transient"
             flowEnabled={flowEnabled}
             selectedStage={selectedStage}
           />

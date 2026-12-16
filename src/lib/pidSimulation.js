@@ -41,9 +41,37 @@ export const PLANT_PRESETS = {
   }
 };
 
+function multiplyPolynomialCoefficients(left, right) {
+  const product = Array(left.length + right.length - 1).fill(0);
+  for (let leftIndex = 0; leftIndex < left.length; leftIndex++) {
+    for (let rightIndex = 0; rightIndex < right.length; rightIndex++) {
+      product[leftIndex + rightIndex] += left[leftIndex] * right[rightIndex];
+    }
+  }
+  return product;
+}
+
 export function parsePolynomialInput(rawStr) {
   const str = rawStr.trim();
   if (!str) throw new Error('Polynomial input cannot be empty.');
+
+  const factoredMatch = str.match(/^\((.*)\)\s*\^\s*(\d+)$/);
+  if (factoredMatch) {
+    const power = Number(factoredMatch[2]);
+    if (!Number.isSafeInteger(power)) {
+      throw new Error('Polynomial powers must be safe non-negative integers.');
+    }
+    if (power > 6) {
+      throw new Error('Maximum supported polynomial power is 6.');
+    }
+
+    const base = parsePolynomialInput(factoredMatch[1]);
+    let coefficients = [1];
+    for (let index = 0; index < power; index++) {
+      coefficients = multiplyPolynomialCoefficients(coefficients, base);
+    }
+    return coefficients;
+  }
 
   if (!/[sS]/.test(str)) {
     const parts = str.split(/[\s,]+/).filter(Boolean).map(Number);

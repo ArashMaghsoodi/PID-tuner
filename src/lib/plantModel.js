@@ -1,36 +1,42 @@
-import { formatNumberSci, formatPolynomial } from './pidSimulation.js';
+import { formatPolynomial } from './pidSimulation.js';
+import { findPolynomialRoots } from './polynomialRoots.js';
+
+const COMPONENT_RESISTANCE = 10000;
+
+function describeRoots(coefficients) {
+  return findPolynomialRoots(coefficients).map(root => {
+    const naturalFrequency = Math.hypot(root.real, root.imaginary);
+    const isComplex = root.imaginary !== 0;
+    const capacitance = naturalFrequency === 0
+      ? null
+      : 1 / (COMPONENT_RESISTANCE * naturalFrequency);
+
+    return {
+      ...root,
+      sectionOrder: isComplex ? 2 : 1,
+      naturalFrequency,
+      qualityFactor: isComplex && root.real !== 0
+        ? naturalFrequency / (2 * Math.abs(root.real))
+        : null,
+      resistance: COMPONENT_RESISTANCE,
+      capacitance
+    };
+  });
+}
 
 export function createPlantModel(state) {
   const { num, den } = state;
   const order = den.length - 1;
-  const isPureCascade = order >= 1
-    && order <= 3
-    && num.length === 1
-    && Math.abs(den[order]) > 1e-12;
-
-  if (!isPureCascade) {
-    return {
-      type: 'general',
-      order,
-      feedbackOutputY: 278,
-      numerator: formatPolynomial(num),
-      denominator: formatPolynomial(den)
-    };
-  }
-
-  const timeConstant = Math.pow(Math.abs(den[0] / den[order]), 1 / order);
-  const capacitance = timeConstant / 10000;
-  const capacitorLabel = capacitance >= 1e-6
-    ? `${(capacitance * 1e6).toFixed(2)}uF`
-    : `${(capacitance * 1e9).toFixed(1)}nF`;
 
   return {
-    type: 'cascade',
+    type: 'general',
     order,
-    feedbackOutputY: 285,
-    timeConstant,
-    timeConstantLabel: formatNumberSci(timeConstant),
-    capacitorLabel,
-    gainResistance: Math.abs(num[0] / den[order]) * 10
+    feedbackOutputY: 278,
+    numerator: formatPolynomial(num),
+    denominator: formatPolynomial(den),
+    numeratorCoefficients: num,
+    denominatorCoefficients: den,
+    poles: describeRoots(den),
+    zeros: describeRoots(num)
   };
 }

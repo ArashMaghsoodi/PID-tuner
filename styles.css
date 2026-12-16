@@ -2,6 +2,99 @@
       background-color: #060912;
       color: #e2e8f0;
     }
+    .math-expression-shell {
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      color: inherit;
+    }
+    .math-equation {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem 0.6rem;
+      width: 100%;
+      min-width: 0;
+      padding: 0.35rem 0.15rem 0.45rem;
+      color: inherit;
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: clamp(0.9rem, 1.1vw, 1rem);
+      font-weight: 600;
+      line-height: 1.45;
+    }
+    .math-equation-name {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+    .math-fraction {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: stretch;
+      min-width: 0;
+      max-width: 100%;
+      vertical-align: middle;
+      line-height: 1.35;
+    }
+    .math-fraction-numerator,
+    .math-fraction-denominator {
+      display: flex;
+      justify-content: center;
+      min-width: 0;
+      max-width: 100%;
+      white-space: normal;
+    }
+    .math-fraction-numerator {
+      border-bottom: 1px solid currentColor;
+      padding: 0 0.3rem 0.15rem;
+    }
+    .math-fraction-denominator {
+      padding: 0.15rem 0.3rem 0;
+    }
+    .math-polynomial {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 100%;
+      gap: 0.15rem 0.35rem;
+    }
+    .math-polynomial-term {
+      display: inline-flex;
+      gap: 0.08em;
+      white-space: nowrap;
+    }
+    .math-controller-term {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+    }
+    .math-equation-term,
+    .math-equation-operator {
+      white-space: nowrap;
+    }
+    .equation-text {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: clamp(0.9rem, 1.1vw, 1rem);
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+    .stage-box {
+      fill: #0f172a;
+      stroke-width: 1.5;
+    }
+    .stage-title {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .stage-subtitle {
+      fill: #64748b;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+    }
+    .stage-divider {
+      stroke: #334155;
+      stroke-width: 1.5;
+    }
     /* Blueprint grid background */
     .blueprint-grid {
       background-color: #080d1a;
@@ -15,19 +108,24 @@
     /* Interactive SVG stage hover & active effects */
     .stage-group {
       cursor: pointer;
-      transition: filter 0.2s ease, opacity 0.25s ease;
+      transition: opacity 0.25s ease;
+      outline: none;
+    }
+    .stage-box {
+      transition: filter 0.2s ease;
+    }
+    .stage-mirror-x text {
+      transform: scaleX(-1);
+      transform-box: fill-box;
+      transform-origin: center;
     }
     .stage-group:hover .stage-box {
-      stroke-width: 2.5;
       filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.35));
     }
     .stage-group:focus-visible .stage-box {
-      stroke-width: 2.5;
       filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.5));
     }
     .stage-group.selected .stage-box {
-      stroke: #38bdf8 !important;
-      stroke-width: 2.8 !important;
       filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.55));
     }
     .stage-bypassed {

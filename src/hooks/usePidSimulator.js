@@ -3,7 +3,6 @@ import {
   buildStateSpace,
   calculateStepMetrics,
   formatNumberSci,
-  formatPolynomial,
   getAnalogComponents,
   parseTransferFunction,
   PLANT_PRESETS,
@@ -58,10 +57,6 @@ export function usePidSimulator() {
   const [plantError, setPlantError] = useState('');
 
   const components = useMemo(() => getAnalogComponents(state), [state]);
-  const formattedGs = useMemo(
-    () => `G(s) = (${formatPolynomial(state.num)}) / (${formatPolynomial(state.den)})`,
-    [state.num, state.den]
-  );
   const controllerSummary = useMemo(() => {
     const terms = [];
     const activeBranches = [];
@@ -168,7 +163,6 @@ export function usePidSimulator() {
     denInput,
     plantError,
     components,
-    formattedGs,
     controllerSummary,
     simulation,
     setNumInput,

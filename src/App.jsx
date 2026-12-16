@@ -10,7 +10,7 @@ import { usePidSimulator } from './hooks/usePidSimulator.js';
 export default function App() {
   const simulator = usePidSimulator();
   const [activeTab, setActiveTab] = useState('schematic');
-  const subtitle = `${simulator.formattedGs} | State-Space RK4 + Real-Time Current Flow`;
+  const subtitle = 'State-space RK4 · real-time current flow';
 
   return (
     <>
@@ -36,7 +36,6 @@ export default function App() {
             <SchematicPanel
               state={simulator.state}
               components={simulator.components}
-              controllerSummary={simulator.controllerSummary}
             />
           </div>
           <div className="xl:col-span-4 flex flex-col gap-4">
