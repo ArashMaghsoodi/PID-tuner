@@ -177,9 +177,9 @@ test('wires the error summer and keeps pin labels clear of the wiring', () => {
   assert.match(errorStage, /<text x="250" y="270"[^>]*>1<\/text>/);
   assert.match(errorStage, /<line class="stage-divider" x1="136" y1="348" x2="286" y2="348"/);
   assert.match(errorStage, /<text x="211" y="367"[^>]*>[\s\S]*V<tspan dy="2" font-size="9">err<\/tspan><tspan dy="-2" font-size="11"> = R - Y<\/tspan>/);
-  assert.match(markup, /id="wire-err-trunk"[^>]*x1="286" y1="275" x2="304" y2="275"/);
-  assert.match(markup, /id="wire-ref"[^>]*d="M 110 260 L 132 260"/);
-  assert.match(markup, /id="wire-feedback"[^>]*points="530,575 510,575 510,640 118,640 118,291 132,291"/);
+  assert.match(markup, /id="wire-err-trunk"[^>]*x1="286" y1="274" x2="304" y2="274"/);
+  assert.match(markup, /id="wire-ref"[^>]*d="M 110 290 L 142 290"/);
+  assert.match(markup, /id="wire-feedback"[^>]*points="540,550 520,550 520,640 120,640 120,321 142,321"/);
 });
 
 test('matches the error-summer size and completes P-stage ground and output wiring', () => {
@@ -187,12 +187,12 @@ test('matches the error-summer size and completes P-stage ground and output wiri
   const proportionalStage = markup.match(/<g id="stage-u1b"[\s\S]*?<\/g>/)?.[0];
 
   assert.ok(proportionalStage);
-  assert.match(proportionalStage, /<rect class="stage-box" x="334" y="48" width="150" height="150"/);
-  assert.match(proportionalStage, /<rect x="369" y="168" width="8" height="16"[^>]*stroke="#94a3b8"/);
+  assert.match(proportionalStage, /<rect class="stage-box" x="334" y="48" width="150" height="180"/);
+  assert.match(proportionalStage, /<rect x="369" y="162" width="8" height="16"[^>]*stroke="#94a3b8"/);
   assert.doesNotMatch(proportionalStage, /Rg=10k/);
-  assert.match(proportionalStage, /<line x1="365" y1="188" x2="381" y2="188"[^>]*stroke-linecap="round"/);
-  assert.match(proportionalStage, /<line x1="368" y1="192" x2="378" y2="192"[^>]*stroke-linecap="round"/);
-  assert.match(proportionalStage, /<line x1="371" y1="196" x2="375" y2="196"[^>]*stroke-linecap="round"/);
+  assert.match(proportionalStage, /<line x1="365" y1="186" x2="381" y2="186"[^>]*stroke-linecap="round"/);
+  assert.match(proportionalStage, /<line x1="368" y1="190" x2="378" y2="190"[^>]*stroke-linecap="round"/);
+  assert.match(proportionalStage, /<line x1="371" y1="194" x2="375" y2="194"[^>]*stroke-linecap="round"/);
   assert.match(proportionalStage, /<polygon points="386,113 386,163 438,138"/);
   assert.match(proportionalStage, /<line x1="438" y1="138" x2="484" y2="138" stroke="#38bdf8"/);
   assert.match(proportionalStage, /<text x="390" y="128"[^>]*>-<\/text>/);
@@ -200,30 +200,29 @@ test('matches the error-summer size and completes P-stage ground and output wiri
   assert.match(proportionalStage, /<text x="380" y="122" text-anchor="end"[^>]*>6<\/text>/);
   assert.match(proportionalStage, /<text x="380" y="146" text-anchor="end"[^>]*>5<\/text>/);
   assert.match(proportionalStage, /<text x="448" y="134"[^>]*>7<\/text>/);
-  assert.match(proportionalStage, /<line class="stage-divider" x1="335" y1="188" x2="483" y2="188"/);
-  assert.match(proportionalStage, /<text id="svg-kp-gain" x="409" y="194"/);
+  assert.match(proportionalStage, /<line class="stage-divider" x1="335" y1="200" x2="483" y2="200"/);
+  assert.match(proportionalStage, /<text id="svg-kp-gain" x="409" y="215"/);
   assert.equal(markup.match(/x1="438" y1="138" x2="484" y2="138"/g)?.length, 1);
-  assert.match(markup, /id="wire-out-p"[^>]*points="484,132 504,132 504,252 522,252"/);
+  assert.match(markup, /id="wire-out-p"[^>]*points="498,118 510,118 510,252 537,252"/);
 });
 
-test('shifts the schematic down and restores the original P, I, and D stage sizes', () => {
+test('uses the current viewBox, stage positions, and branch wiring', () => {
   const markup = renderSchematic();
 
-  assert.match(markup, /viewBox="0 0 1360 726"/);
-  assert.match(markup, /<g id="schematic-content" transform="translate\(0 16\)">/);
-  assert.match(markup, /<g transform="matrix\(1 0 0 0\.933333 0 3\.2\)"><g id="stage-u1b"/);
-  assert.match(markup, /<g transform="matrix\(1 0 0 0\.96 0 2\.4\)"><g id="stage-u1c"/);
-  assert.match(markup, /<g transform="matrix\(1 0 0 1 0 -7\)"><g id="stage-u1d"/);
-  assert.match(markup, /<rect class="stage-box" x="334" y="48" width="150" height="150"/);
-  assert.match(markup, /<rect class="stage-box" x="334" y="210" width="150" height="150"/);
-  assert.match(markup, /<rect class="stage-box" x="334" y="372" width="150" height="150"/);
-  assert.match(markup, /id="svg-kp-gain" x="409" y="194"/);
-  assert.match(markup, /id="wire-in-p"[^>]*points="304,275 304,120 330,120"/);
-  assert.match(markup, /id="wire-in-i"[^>]*y1="273\.3" x2="330" y2="273\.3"/);
-  assert.match(markup, /id="wire-in-d"[^>]*points="304,275 304,445 330,445"/);
-  assert.match(markup, /id="wire-out-p"[^>]*points="484,132 504,132 504,252 522,252"/);
-  assert.match(markup, /id="wire-out-i"[^>]*y1="283\.7" x2="504" y2="283\.7"/);
-  assert.match(markup, /id="wire-out-d"[^>]*points="484,458 504,458 504,310 522,310"/);
+  assert.match(markup, /viewBox="0 0 1360 680"/);
+  assert.match(markup, /<g transform="translate\(15, -20\)"><g id="stage-u1b"/);
+  assert.match(markup, /<g transform="translate\(15, 20\)"><g id="stage-u1c"/);
+  assert.match(markup, /<g transform="translate\(15, 59\)"><g id="stage-u1d"/);
+  assert.match(markup, /<rect class="stage-box" x="334" y="48" width="150" height="180"/);
+  assert.match(markup, /<rect class="stage-box" x="334" y="205" width="150" height="180"/);
+  assert.match(markup, /<rect class="stage-box" x="334" y="365" width="150" height="180"/);
+  assert.match(markup, /id="svg-kp-gain" x="409" y="215"/);
+  assert.match(markup, /id="wire-in-p"[^>]*points="304,275 304,75 335,75"/);
+  assert.match(markup, /id="wire-in-i"[^>]*y1="273\.3" x2="335" y2="273\.3"/);
+  assert.match(markup, /id="wire-in-d"[^>]*points="304,275 304,481 335,481"/);
+  assert.match(markup, /id="wire-out-p"[^>]*points="498,118 510,118 510,252 537,252"/);
+  assert.match(markup, /id="wire-out-i"[^>]*y1="313" x2="510" y2="313"/);
+  assert.match(markup, /id="wire-out-d"[^>]*points="497,524 520,524 520,310 537,310"/);
 });
 
 test('completes the output summer feedback node and grounded input path', () => {
@@ -233,7 +232,7 @@ test('completes the output summer feedback node and grounded input path', () => 
   assert.ok(outputSummer);
   assert.match(outputSummer, /<rect class="stage-box" x="526" y="190" width="116" height="190"/);
   assert.match(outputSummer, /<rect x="576" y="229" width="34" height="11"/);
-  assert.match(outputSummer, /<text x="593" y="249"[^>]*>R2=10k<\/text>/);
+  assert.match(outputSummer, /<text x="593" y="249"[^>]*>R<tspan[^>]*>2<\/tspan><tspan[^>]*>=10k<\/tspan><\/text>/);
   assert.match(outputSummer, /<line x1="562" y1="235" x2="576" y2="235"/);
   assert.match(outputSummer, /<line x1="610" y1="235" x2="628" y2="235"/);
   assert.match(outputSummer, /<line x1="628" y1="235" x2="628" y2="278"/);
@@ -247,17 +246,17 @@ test('completes the output summer feedback node and grounded input path', () => 
   assert.match(outputSummer, /<line x1="562" y1="340" x2="566" y2="340"[^>]*stroke-linecap="round"/);
   assert.match(outputSummer, /<line class="stage-divider" x1="527" y1="350" x2="641" y2="350"/);
   assert.match(outputSummer, /<text x="584" y="367"/);
-  assert.match(markup, /<line id="wire-u-plant"[^>]*x1="642" y1="278" x2="715" y2="278"/);
+  assert.match(markup, /<line id="wire-u-plant"[^>]*x1="657" y1="278" x2="725" y2="278"/);
 });
 
 test('places a mirrored output amplifier in the plant feedback path', () => {
   const markup = renderSchematic();
-  assert.match(markup, /<line id="wire-plant-output" x1="1168" y1="278" x2="1202" y2="278"/);
-  assert.match(markup, /id="wire-plant-feedback"[^>]*points="1202,278 1202,568 666,568"/);
-  assert.match(markup, /transform="translate\(1196 290\) scale\(-1 1\)" class="stage-mirror-x"><g id="stage-u2b"/);
+  assert.match(markup, /<line id="wire-output-probe"[^>]*x1="1168" y1="225" x2="1215" y2="225"/);
+  assert.match(markup, /id="wire-plant-feedback"[^>]*points="1190,225 1190,468 636,468"/);
+  assert.match(markup, /transform="translate\(1136 190\) scale\(-1 1\)" class="stage-mirror-x"><g id="stage-u2b"/);
   assert.match(markup, /id="stage-u2b"[^>]*aria-label="Inspect u2b stage"/);
   assert.match(markup, /U2:B/);
-  assert.match(markup, /id="wire-feedback"[^>]*points="530,575 510,575 510,640 118,640 118,291 132,291"/);
+  assert.match(markup, /id="wire-feedback"[^>]*points="540,550 520,550 520,640 120,640 120,321 142,321"/);
   assert.doesNotMatch(markup, /id="stage-u3a"/);
 });
 
@@ -267,11 +266,11 @@ test('adds an accessible output block matching the reference-input SVG style', (
     React.createElement(OutputBlock, { selectedStage: 'output' })
   );
 
-  assert.match(markup, /id="wire-output-probe"[^>]*x1="1202" y1="278" x2="1226" y2="278"/);
-  assert.match(markup, /<g transform="translate\(1200 18\)"><g id="stage-output" class="stage-group"/);
+  assert.match(markup, /id="wire-output-probe"[^>]*x1="1168" y1="225" x2="1215" y2="225"/);
+  assert.match(markup, /<g transform="translate\(1190 -40\)"><g id="stage-output" class="stage-group"/);
   assert.match(outputBlock, /id="stage-output" class="stage-group selected" data-stage="output" role="button" tabindex="0" aria-label="Inspect output stage"/);
   assert.match(outputBlock, /<rect class="stage-box" x="26" y="220" width="84" height="88" rx="8" stroke="#34d399"/);
-  assert.match(outputBlock, /<text class="stage-title" x="68" y="240" text-anchor="middle" fill="#34d399">Y_out<\/text>/);
+  assert.match(outputBlock, /<text class="stage-title" x="68" y="240" text-anchor="middle" fill="#34d399">Y<tspan dy="2" font-size="9">out<\/tspan><\/text>/);
   assert.match(outputBlock, /<polyline points="42,268 50,268 50,251 66,251 66,268 82,268 82,251 94,251"/);
   assert.match(outputBlock, /Output y\(t\)/);
 });
@@ -287,7 +286,7 @@ test('renders controller stages as accessible selectable SVG groups', () => {
   assert.match(markup, /id="stage-u1b" class="stage-group selected"/);
   assert.match(markup, /=36\.0k/);
   assert.match(markup, /id="svg-ri-val"[^>]*>\s*7\.41k\s*<\/text>/);
-  assert.match(markup, /Rd=22\.0k/);
+  assert.match(markup, /R<tspan dy="2" font-size="9">d<\/tspan><tspan dy="-2" font-size="9\.5">=22\.0k<\/tspan>/);
   assert.match(markup, /id="stage-plant_gen"/);
   assert.match(markup, /R=10kΩ C=100nF/);
 });
@@ -385,9 +384,9 @@ test('keeps animated current wires outside stage blocks and reflects flow state'
   }
   assert.match(markup, /id="wire-in-p"[^>]*class="current-wire flow-reverse"/);
   assert.match(markup, /id="wire-feedback"[^>]*class="current-wire flow-forward"/);
-  assert.match(markup, /id="wire-plant-output"[^>]*class="current-wire flow-reverse"/);
+  assert.match(markup, /id="wire-output-probe"[^>]*class="current-wire flow-reverse"/);
   assert.match(markup, /id="wire-plant-feedback"[^>]*class="current-wire flow-forward"/);
-  assert.match(markup, /id="svg-flow-legend-text"/);
+  assert.doesNotMatch(markup, /id="svg-flow-legend-text"/);
 });
 
 test('marks disabled controller branches idle and removes animated classes when animation is off', () => {
@@ -409,7 +408,7 @@ test('marks disabled controller branches idle and removes animated classes when 
 
   assert.match(markup, /id="stage-u1b" class="stage-group stage-bypassed selected"/);
   assert.match(markup, /id="wire-in-p"[^>]*class="current-wire"/);
-  assert.match(markup, /id="wire-plant-output"[^>]*class="current-wire"/);
+  assert.match(markup, /id="wire-output-probe"[^>]*class="current-wire"/);
   assert.match(markup, /id="wire-plant-feedback"[^>]*class="current-wire"/);
   assert.doesNotMatch(markup, /class="[^"]*flow-(?:forward|reverse|idle)/);
 });
@@ -453,7 +452,7 @@ test('renders one plant block with one colored component rectangle per pole and 
   assert.match(plantStage, /stroke="#38bdf8"/);
   assert.match(plantStage, /stroke="#fb7185"/);
   assert.match(plantStage, /2nd-order/);
-  assert.match(markup, /id="wire-plant-output"/);
+  assert.match(markup, /id="wire-output-probe"/);
   assert.doesNotMatch(markup, /Pole 1 \(U3:A\)/);
   assert.doesNotMatch(markup, /stage-u3a/);
 });
